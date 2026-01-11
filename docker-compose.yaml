@@ -1,0 +1,40 @@
+version: '3'
+services:
+  # Service 1: The Database (Stores your data)
+  postgres:
+    image: postgres:13
+    environment:
+      - POSTGRES_USER=airflow
+      - POSTGRES_PASSWORD=airflow
+      - POSTGRES_DB=airflow
+    ports:
+      - "5432:5432" # Exposes DB to your laptop so you can check it
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  # Service 2: Airflow (The Automator)
+  # We use a custom entrypoint to run Webserver & Scheduler in ONE container (saves RAM)
+  airflow:
+    image: apache/airflow:2.7.1
+    environment:
+      - AIRFLOW__CORE__EXECUTOR=LocalExecutor
+      - AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql+psycopg2://airflow:airflow@postgres/airflow
+      - AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION=true
+      - AIRFLOW__CORE__LOAD_EXAMPLES=false
+      # Install python packages automatically when container starts
+      - _PIP_ADDITIONAL_REQUIREMENTS=dbt-postgres pandas scikit-learn requests sqlalchemy psycopg2-binary
+    volumes:
+      - ./dags:/opt/airflow/dags
+      - ./logs:/opt/airflow/logs
+      - ./plugins:/opt/airflow/plugins
+      - ./scripts:/opt/airflow/scripts
+      - ./data:/opt/airflow/data
+      - ./energy_transform:/opt/airflow/energy_transform
+    ports:
+      - "8080:8080"
+    command: bash -c "airflow db init && airflow users create --username admin --firstname Peter --lastname Parker --role Admin --email admin@example.com --password admin && (airflow scheduler & airflow webserver)"
+    depends_on:
+      - postgres
+
+volumes:
+  postgres_data:

@@ -1,0 +1,20 @@
+version: 2
+
+sources:
+  - name: staging
+    database: airflow
+    schema: public
+    tables:
+      - name: energy_raw
+
+models:
+  - name: clean_energy_data
+    description: "Cleaned data ready for ML"
+    columns:
+      - name: timestamp
+        tests:
+          - unique
+          - not_null
+      - name: consumption_mwh
+        tests:
+          - not_null

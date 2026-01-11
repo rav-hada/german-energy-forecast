@@ -1,0 +1,38 @@
+# --- Python ---
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+.env
+
+# --- VS Code ---
+.vscode/
+
+# --- Docker & Project Data (IMPORTANT) ---
+# We do not want to upload the actual database files or logs
+postgres_data/
+logs/
+plugins/
+
+# --- dbt ---
+# dbt creates these folders when it runs, we don't need them in git
+energy_transform/target/
+energy_transform/dbt_packages/
+energy_transform/logs/
+
+# --- Airflow ---
+airflow.cfg
+unittests.cfg
+airflow-webserver.pid
+
+# --- OS ---
+.DS_Store
+Thumbs.db
+
+# Ignore heavy model artifacts
+*.pkl
+data/models/
+energy_model.pkl

@@ -1,0 +1,66 @@
+import pandas as pd
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import mean_absolute_error
+from sqlalchemy import create_engine
+import pickle
+import os
+
+# Database Connection
+DB_CONNECTION = 'postgresql+psycopg2://airflow:airflow@postgres/airflow'
+
+def train():
+    print("--- Starting Model Training ---")
+    
+    # 1. Load Data from Postgres
+    engine = create_engine(DB_CONNECTION)
+    print("Reading data from 'clean_energy_data' table...")
+    
+    # We strictly order by timestamp to ensure the 'shift' logic works correctly
+    df = pd.read_sql("SELECT * FROM clean_energy_data ORDER BY timestamp ASC", engine)
+    
+    print(f"Loaded {len(df)} rows of clean data.")
+    
+    # 2. Feature Engineering
+    # Force datetime format just in case
+    df['timestamp'] = pd.to_datetime(df['timestamp'])
+    
+    # Lag Features: "What was the consumption 24 hours ago?"
+    df['consumption_lag_24h'] = df['consumption_mwh'].shift(24)
+    
+    # Time Features
+    df['hour'] = df['timestamp'].dt.hour
+    df['day_of_week'] = df['timestamp'].dt.dayofweek
+    
+    # Drop the first 24 rows (because they have no 'previous 24h' data)
+    df = df.dropna()
+    
+    # 3. Split Data
+    features = ['consumption_lag_24h', 'hour', 'day_of_week']
+    target = 'consumption_mwh'
+    
+    X = df[features]
+    y = df[target]
+    
+    # CRITICAL: shuffle=False prevents "Time Travel" (training on future, testing on past)
+    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, shuffle=False)
+    
+    # 4. Train Model
+    print(f"Training on {len(X_train)} rows. Testing on {len(X_test)} rows.")
+    model = RandomForestRegressor(n_estimators=100, random_state=42)
+    model.fit(X_train, y_train)
+    
+    # 5. Evaluate
+    predictions = model.predict(X_test)
+    mae = mean_absolute_error(y_test, predictions)
+    print(f"Model Performance - MAE: {mae:.2f} MWh")
+    
+    # 6. Save Model
+    os.makedirs('/opt/airflow/data/models', exist_ok=True)
+    with open('/opt/airflow/data/models/energy_model.pkl', 'wb') as f:
+        pickle.dump(model, f)
+    
+    print("Model saved successfully.")
+
+if __name__ == "__main__":
+    train()
