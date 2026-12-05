@@ -1,4 +1,4 @@
-# 🇩🇪 German Energy: What Does a Forecast Error Cost?
+# 🇩🇪 German Energy: What Does a Forecast Error Cost — and Can You Beat the Grid Operator's Own Forecast?
 
 ![Python](https://img.shields.io/badge/Python-3.9-blue)
 ![Airflow](https://img.shields.io/badge/Apache%20Airflow-2.7-red)
@@ -14,87 +14,112 @@ has to be settled on the short-term market — at the day-ahead price as the
 tradeable benchmark, and in reality at the German imbalance price, which during
 scarcity deviates sharply from it.
 
-> **How much should we schedule for tomorrow — and what does each MWh of
-> forecast error cost us when the error settles against the real price?**
+> **How much should we schedule for tomorrow — and can a free, fully
+> reproducible model beat the grid operator's own published forecast on the
+> cost of being wrong?**
 
 This is the decision a short-term trading desk at a supplier (Stadtwerke,
 renewable marketers, industrial BUs) pays an analyst to answer. A model that
-says "consumption fluctuates" answers nothing; a model that says "your schedule
-error will cost you X EUR this week, concentrated in these hours, against the
-naive baseline" answers the decision.
+says "consumption fluctuates" answers nothing; a model that says "your
+schedule error will cost X EUR less than the operator's own forecast, and here
+is exactly where it still loses" answers the decision.
 
 ## 📊 The answer, from real data (no synthetic numbers in this section)
 
-All figures are produced by `scripts/decision_analysis.py` from three real SMARD
-series — actual grid load (filter 410), the Bundesnetzagentur's own published
-day-ahead grid-load forecast (filter 411), and wholesale day-ahead prices
-(filter 413) — labelled on the market's Europe/Berlin clock, chronological split,
-no leakage (the model sees only hours published by 10:00 the day before, the
-real information horizon of a day-ahead schedule). Full checkable output:
+All figures are produced by `scripts/decision_analysis.py` from five real
+public series, labelled on the market's Europe/Berlin clock, chronological
+split, no leakage (every feature obeys the real information horizon: nothing
+is used that was not published by 10:00 on D-1 — including the weather, which
+enters as the forecast **as issued the day before**, never as observations).
+Full checkable output:
 [`reports/decision_analysis_2026-12-05.md`](reports/decision_analysis_2026-12-05.md).
 
-Test window: the last full year (8,761 hours, Dec 2025 – Dec 2026).
-
-| Forecaster | Mean absolute error | Error cost at real day-ahead prices | Cost per MWh scheduled |
+| Forecaster | MAE (MWh/h) | Error cost at real day-ahead prices | Cost per MWh scheduled |
 |---|---:|---:|---:|
-| Naive: "same hour last week" (the floor, not a company method) | 2,858 MWh/h | EUR 2.98 bn | EUR 6.34 |
-| **SMARD's published grid-load forecast** (the company-grade public reference) | **2,132 MWh/h** | **EUR 2.247 bn** | **EUR 4.78** |
-| Random Forest (this repo) | 2,258 MWh/h | EUR 2.248 bn | EUR 4.78 |
+| Naive: "same hour last week" (the floor, not a company method) | 2,858 | EUR 2.980 bn | EUR 6.34 |
+| **SMARD's published grid-load forecast** (the company-grade public reference) | 2,132 | EUR 2.246 bn | EUR 4.78 |
+| Repo model, calendar + history (previous release) | 2,258 | EUR 2.248 bn | EUR 4.78 |
+| **Repo model + free day-ahead weather forecast** | 1,904 | EUR 2.111 bn | **EUR 4.49** |
+| **Blend: repo weather model + SMARD's own forecast** | **1,814** | **EUR 1.980 bn** | **EUR 4.21** |
+| Oracle: perfect weather foresight (upper bound, not deployable) | 1,926 | EUR 2.106 bn | EUR 4.48 |
 
-**The claim, sized to what the data shows:** the repo's model MATCHES the grid
-operator's own published forecast on error cost (EUR 4.78 per MWh scheduled,
-within 0.1% of SMARD's) — it does not beat it. What the repo offers is that
-parity at zero license cost, from public sovereign data, fully reproducible
-from three scripts — not an accuracy win. Beating the naive floor is the floor
-itself, not a result: EUR 733 m lower settlement cost over the test year on a
-national-scale schedule; the per-MWh-scheduled figure is the transferable number.
+Test window: the last full year (8,759 hours, every forecaster scored on the
+identical hours).
 
-**Scarcity scenario (most expensive ISO week of the test window, Jan 2026,
-mean day-ahead price EUR 179.94/MWh):** naive EUR 317.6 m, this repo's model
-EUR 165.7 m, SMARD's own forecast EUR 134.7 m. In the worst week the grid
-operator's forecast is still better — the honest gap a weather-aware model
-would have to close.
+**The claim, sized to what the data shows:**
+- The **blend** — this repo's weather model combined with the operator's own
+  public forecast (weight 0.60/0.40, fit out-of-sample on a validation window,
+  then frozen) — **beats the grid operator's own published forecast by 11.8%**
+  on cost per MWh scheduled (EUR 4.21 vs EUR 4.78): EUR 266 m lower settlement
+  cost over the test year on a national-scale schedule. The repo's model alone
+  beats it by 6.0%. The challenge the company cannot wave away: their own
+  forecast plus one free, independent model beats their forecast alone.
+- The weather input is **free**: NOAA GFS day-ahead forecasts as issued
+  (Open-Meteo previous-runs archive, tokenless, no API key), proven to be real
+  forecasts (MAE 0.90 C vs observed, corr 0.9908) — never re-labelled actuals.
+- **The spending answer (oracle bound):** perfect weather foresight reaches
+  EUR 4.48/MWh — indistinguishable from the free forecast (EUR 4.49). Better
+  weather *input* buys nothing further here; the free forecast already carries
+  nearly all extractable temperature signal. Do not buy vendor weather for
+  this decision.
+- **The honest residual:** in the single most expensive ISO week of the test
+  window (Jan 2026, mean price EUR 179.94/MWh) the operator still wins —
+  EUR 134.7 m vs the blend's EUR 138.3 m (naive: EUR 317.6 m). Year-round the
+  blend wins; that worst-week residual is *not* temperature (the oracle
+  proves it) and is attributed, as labelled inference, to the operator's
+  ensembles, regional detail and human post-processing.
+- Scoring caveat: SMARD's forecast is scored with the values SMARD publishes
+  now, without its original publication time; the comparison is an estimate,
+  not a measured advantage.
 
 **Cost of being wrong, honestly bounded (labelled assumption, not data):**
-this repo holds day-ahead prices only; German schedule errors actually settle
-at the imbalance price (reBAP), which is not in this dataset. The report
-illustrates a 2x-day-ahead imbalance assumption, clearly labelled, and states
-that a reBAP feed is what would make it a measured number.
+German schedule errors actually settle at the imbalance price (reBAP), for
+which no tokenless public source exists (probed and named in the report:
+SMARD has no reBAP filter; energy-charts.info publishes day-ahead only;
+netztransparenz.de requires a login). The report illustrates a 2x-day-ahead
+imbalance assumption, clearly labelled, and states that a credentialed reBAP
+feed is what would make it a measured number.
 
 **Recommendation the analysis supports:**
-
-1. Judge a forecaster in EUR of avoided settlement cost at real prices, not in
-   MAE points — and against what companies actually run, not a strawman.
-2. Parity with the grid operator's published forecast is achievable with
-   calendar + load history alone, at zero cost — which makes it a credible
-   internal baseline for any supplier.
-3. The path to actually beating the reference is known and named: weather
-   features (the operator's forecasters have them; this model does not) and an
-   imbalance-price feed to settle errors realistically.
+1. Judge a forecaster in EUR of avoided settlement cost at real prices —
+   against what companies actually run, not a strawman.
+2. Run the blend: the operator's public forecast plus one free independent
+   model is the decision-grade day-ahead schedule on this data.
+3. Do not spend on better weather input; the oracle bound shows where better
+   input would not pay, and the worst-week residual shows where the real
+   frontier is.
 
 ## 🏗️ The system behind the answer (End-to-End MLOps)
 
-The numbers above are not from a notebook; they come from a fully automated
-**ELT** pipeline that a supplier would actually run:
+The numbers are not from a notebook; they come from a fully automated **ELT**
+pipeline plus a standalone, checkable decision layer:
 
 1. **Extract** real-time grid data from the **SMARD.de** (Bundesnetzagentur) API
-   — consumption (filter 410) and wholesale day-ahead prices (filter 413).
+   — actual grid load (filter 410), the operator's own published day-ahead
+   forecast (filter 411), wholesale day-ahead prices (filter 413) — and the
+   day-ahead weather forecast as issued (NOAA GFS via the Open-Meteo
+   previous-runs archive) plus observed temperature (ERA5).
 2. **Load** raw data into a local **PostgreSQL** data lake.
 3. **Transform & test** with **dbt** (`not_null` / `unique` / quality gates).
-4. **Train** a Random Forest regressor on lag and calendar features to predict
-   next-day hourly consumption.
-5. **Settle** the schedule against real prices in the decision analysis.
-6. **Orchestrate** everything daily with **Apache Airflow**, all in **Docker**,
-   at EUR 0 infrastructure cost.
+4. **Train** with model-class selection on a validation window the test data
+   never touches (Random Forest vs gradient boosting; boosting wins because
+   it can exploit the weather signal — recorded in the report).
+5. **Blend** the model with the operator's public forecast (weight fit on
+   validation only, then frozen).
+6. **Settle** every schedule error at real prices in the decision analysis,
+   with a labelled oracle bound and a labelled imbalance assumption.
+7. **Orchestrate** the pipeline daily with **Apache Airflow**, all in
+   **Docker**, at EUR 0 infrastructure cost.
 
 ```mermaid
 graph LR
-    A[SMARD API: load + prices] -->|Extract| B(Python)
+    A[SMARD: load + prices + operator forecast] -->|Extract| B(Python)
+    W[Weather: GFS day-ahead forecast + ERA5] -->|As-issued, no leakage| B
     B -->|Load Raw| C[(Postgres)]
     C -->|dbt Transform + Test| D{Quality Gate}
-    D -->|Pass| E[Train RF Model]
     D -->|Fail| F[Stop Pipeline]
-    E --> G[Schedule Forecast]
+    D -->|Pass| E[Model selection on validation]
+    E --> G[Weather model + blend]
     G --> H[Settle error at real prices]
     H --> I[EUR cost + recommendation]
 ```
@@ -103,8 +128,10 @@ graph LR
 - **Orchestration**: Apache Airflow (in Docker)
 - **Warehouse**: PostgreSQL (local)
 - **Transformation & tests**: dbt Core
-- **ML**: scikit-learn (Random Forest regressor, chronological split, no leakage)
-- **Data**: SMARD.de public API (consumption + day-ahead prices)
+- **ML**: scikit-learn (Random Forest baseline; HistGradientBoosting chosen on
+  validation; chronological splits, day-ahead cutoff, no leakage)
+- **Data**: SMARD.de public API + Open-Meteo public archives (GFS
+  previous-runs, ERA5) — all tokenless
 - **Containerization**: Docker & Docker Compose
 
 ## 🚀 How to run
@@ -121,12 +148,16 @@ docker-compose up -d --build
 
 ### Decision analysis (standalone, no Docker needed)
 ```bash
-python scripts/fetch_consumption_csv.py  # data/consumption_gridload.csv (410)
-python scripts/fetch_prices.py          # data/prices_day_ahead.csv (413)
-python scripts/fetch_smard_forecast.py  # data/smard_forecast.csv (411)
-python scripts/decision_analysis.py     # -> reports/decision_analysis_<date>.md
+python scripts/fetch_consumption_csv.py    # data/consumption_gridload.csv (410)
+python scripts/fetch_prices.py            # data/prices_day_ahead.csv (413)
+python scripts/fetch_smard_forecast.py    # data/smard_forecast.csv (411)
+python scripts/fetch_weather_forecast.py  # data/weather_forecast.csv (GFS as issued)
+python scripts/fetch_weather_actuals.py   # data/weather_actuals.csv (ERA5)
+python scripts/decision_analysis.py       # -> reports/decision_analysis_<date>.md
 ```
-Requires: `requests`, `pandas`, `scikit-learn` (`requirements.txt`).
+Requires: `requests`, `pandas`, `scikit-learn` (`requirements.txt`). The
+analysis is deterministic (fixed seeds) — reruns reproduce the report
+byte-identically.
 
 ## 📂 Project structure
 
@@ -134,12 +165,14 @@ Requires: `requests`, `pandas`, `scikit-learn` (`requirements.txt`).
 ├── dags/                        # Airflow orchestration
 ├── scripts/
 │   ├── fetch_consumption_csv.py # SMARD actual grid load (filter 410)
-│   ├── fetch_smard_forecast.py   # SMARD's own day-ahead forecast (filter 411)
+│   ├── fetch_smard_forecast.py  # SMARD's own day-ahead forecast (filter 411)
 │   ├── fetch_prices.py          # SMARD day-ahead prices (filter 413)
-│   ├── train_model.py           # Random Forest training
-│   └── decision_analysis.py     # the EUR cost of forecast error
+│   ├── fetch_weather_forecast.py# GFS day-ahead forecast, as issued (previous runs)
+│   ├── fetch_weather_actuals.py # ERA5 observed temperature (proxy + oracle bound)
+│   ├── train_model.py           # pipeline model training (Airflow)
+│   └── decision_analysis.py     # EUR cost, blend, oracle bound, model selection
 ├── energy_transform/            # dbt project (models + tests)
-├── data/                        # fetched series (gitignored artifacts)
+├── data/                        # fetched series (committed for reproducibility)
 ├── reports/                     # generated decision analyses
 └── docker-compose.yaml
 ```
@@ -149,22 +182,37 @@ Requires: `requests`, `pandas`, `scikit-learn` (`requirements.txt`).
 **Strengths**
 - **Data-quality gate**: dbt tests stop the pipeline before the model trains on
   bad data.
-- **Leakage prevention**: chronological splits only (`shuffle=False`), features
-  built from past hours only.
+- **Leakage prevention**: chronological splits only; every feature — including
+  the weather — obeys the day-ahead publication cutoff (the forecast enters as
+  issued the day before, never as same-day observations; observed temperature
+  appears only as what was knowable by D-1 10:00, or as the labelled oracle).
+- **Model discipline**: the model class and the blend weight are chosen on a
+  validation window that the reported test window never touches; nothing is
+  selected on the numbers it is judged on.
 - **Truth discipline**: every EUR figure is computed by a committed script from
-  real API data; the one assumption (imbalance multiplier) is labelled in code,
-  README and report.
-- **Zero-cost infrastructure**: production-grade stack, localhost Docker.
+  real API data; the two non-data elements (imbalance multiplier, oracle) are
+  labelled as assumption/bound in code, README and report; the weather source
+  candidates and their measured archive depths are recorded in the fetcher.
+- **Zero-cost infrastructure**: production-grade stack, localhost Docker, and
+  every data source is free and tokenless.
 
 **Known limits (the honest list)**
-- The model does NOT beat the grid operator's published forecast (filter 411);
-  it matches it. The named path to beating it: weather features, which the
-  operator's forecasters have and this model deliberately lacks.
-- A real 2-hour timestamp shift was found in the original Docker ingestion
-  (UTC container clock vs the market's Europe/Berlin labels) and is fixed in
-  the CSV fetchers; all three series now share one clock.
-- Error settlement uses day-ahead prices; a reBAP feed would make the imbalance
-  cost a measured number instead of a labelled assumption.
-- The pipeline forecasts national consumption; a supplier-specific portfolio
-  forecast would need meter data, which cannot be public — the repo states this
-  rather than pretending otherwise.
+- The blend beats the operator's published forecast year-round, but NOT in the
+  single most expensive week of the test window (EUR 138.3 m vs EUR 134.7 m);
+  the oracle bound shows that residual is not temperature — the remaining edge
+  is attributed to the operator's ensembles / regional detail / human
+  post-processing, as inference, not measurement.
+- The GFS previous-runs archive starts Oct 2022 (measured; DWD ICON and ECMWF
+  previous-runs reach only Jan 2024 — candidates probed and recorded). The
+  weather model therefore trains on ~3 years while the baseline trains on 10:
+  a stated handicap that makes any win conservative.
+- Holidays: federal public holidays only (computed by computus); regional
+  holidays are not modelled.
+- Error settlement is scored at day-ahead prices; reBAP needs a credentialed
+  feed (no tokenless public source exists — probed and named in the report).
+- The pipeline forecasts national grid load; a supplier-specific portfolio
+  forecast would need meter data, which cannot be public — the repo states
+  this rather than pretending otherwise.
+- A real 2-hour timestamp shift (UTC container clock vs the market's
+  Europe/Berlin labels) was found in the original Docker ingestion and is
+  fixed in the CSV fetchers; all series share one clock.
