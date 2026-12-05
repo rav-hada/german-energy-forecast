@@ -103,8 +103,8 @@ Honest reading: over the full year the blend is 10.8%
 cheaper per MWh scheduled than the operator's own forecast; in the single most
 expensive week the operator still holds the edge (EUR 138,389,963 vs
 blend EUR 150,934,722). Even the oracle with perfect weather loses this
-week (EUR 159,295,899) — printed proof that the worst-week residual is not
-temperature; it is the operator's remaining, non-temperature information.
+week (EUR 159,295,899) — so better temperature input alone does not
+close the worst-week gap; we infer the operator's other information does.
 
 ## Oracle bound (labelled, not deployable)
 

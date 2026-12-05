@@ -7,8 +7,9 @@ artifact? Same features, same day-ahead cutoff, same seeds, blend weight
 fit out of sample on the 90 days before each origin and frozen.
 
 Metric: volume at risk = |schedule error| x |day-ahead price| — negative
-prices must not reward an error (7.8% of the main window's hours are
-negative); signed cash is reported in the main report as context only.
+prices must not reward an error (7.8% of the main window's
+8,759 hours are negative, computed on the mirrored eval frame);
+signed cash is reported in the main report as context only.
 
 | Origin | Forecaster | MAE (MWh/h) | Volume at risk per MWh scheduled | Improvement vs the operator's forecast on the SAME hours (+ = better) | Hours |
 |---|---|---:|---:|---:|---:|
@@ -47,6 +48,9 @@ hours with the matched denominator. The GFS archive gap (Jan 1-19 2024,
 Reading (the claim is sized to what this shows):
 - Blend: base model + operators' forecast: less volume at risk per MWh scheduled than the operators' forecast (on the same hours) in 4/4 origin years.
 - Blend: weather model + operators' forecast: less volume at risk per MWh scheduled than the operators' forecast (on the same hours) in 3/3 origin years.
+- On signed cash (context only, never the ranking metric) the operators'
+  forecast also ranks ahead of the weather blend in 2025, 2026
+  (2025: operators EUR 0.46 vs blend EUR 0.93; 2026: operators EUR 1.83 vs blend EUR 1.94 per MWh scheduled); volume at risk stays the ranking metric.
 - The per-year direction, not any single year, is the robustness claim;
   the flagship numbers remain those of the last-365-day window in
   reports/decision_analysis_2026-12-05.md.

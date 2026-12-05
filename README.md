@@ -105,9 +105,10 @@ weather at all. Full table:
 - **The honest residual:** in the single most expensive ISO week of the test
   window (Jan 2026, mean day-ahead price EUR 179.94/MWh) the operator still
   wins — EUR 138.4 m vs the blend's EUR 150.9 m (naive: EUR 326.8 m). Year-round
-  the blend wins; that worst-week residual is *not* temperature (the oracle
-  proves it) and is attributed, as labelled inference, to the operator's
-  ensembles, regional detail and human post-processing.
+  the blend wins; better temperature input alone does not close that worst-week
+  gap (even the oracle with perfect weather loses it), and the residual is
+  attributed, as labelled inference, to the operator's ensembles, regional
+  detail and human post-processing.
 - Scoring caveat: SMARD's forecast is scored with the values SMARD publishes
   now, without its original publication time; the comparison is an estimate,
   not a measured advantage.

@@ -50,11 +50,17 @@ def w_star_on_validation(val_pred, val_tso, val_actual):
 
 def score(frame, col, denom):
     """Volume at risk = |error| x |price|: negative prices must not reward an
-    error (7.8% of hours are negative-priced). Signed cash stays out of the
-    ranking — see decision_analysis.py's metric note."""
+    error. Signed cash stays out of the ranking — see decision_analysis.py's
+    metric note."""
     err = (frame.consumption_mwh - frame[col]).abs()
     cost = err * frame.price_eur_mwh.abs()
     return err.dropna().mean(), cost.dropna().sum() / max(denom, 1), int(err.notna().sum())
+
+
+def signed_cash(frame, col):
+    """Signed cash = error x price, summed — context only, never the ranking
+    metric (the main report shows why it flatters over-forecasting)."""
+    return ((frame.consumption_mwh - frame[col]) * frame.price_eur_mwh).dropna().sum()
 
 
 def main():
@@ -63,7 +69,16 @@ def main():
     wx = df.dropna(subset=da.WX_FEATURES).reset_index(drop=True)
     print(f"base rows {len(base)}, weather rows {len(wx)}")
 
+    # main-analysis eval window, mirrored from decision_analysis.py (identical
+    # base/weather timestamps, last TEST_DAYS): its negative-price share is
+    # computed here, never hard-coded into the report
+    cut = base.timestamp.max() - pd.Timedelta(days=da.TEST_DAYS)
+    ev_ts = pd.Index(sorted(set(base[base.timestamp >= cut].timestamp) & set(wx[wx.timestamp >= cut].timestamp)))
+    neg_share = (base[base.timestamp.isin(ev_ts)].price_eur_mwh < 0).mean()
+    print(f"main window: {len(ev_ts)} h, negative-price share {neg_share:.1%}")
+
     out_rows = []
+    signed_rows = {}
     for year in YEARS:
         start = pd.Timestamp(f"{year}-01-01", tz="Europe/Berlin")
         end = pd.Timestamp(f"{year + 1}-01-01", tz="Europe/Berlin")
@@ -114,6 +129,10 @@ def main():
         if wx_test is not None:
             denom_wx = test.loc[test.timestamp.isin(wx_test.timestamp), "rf"].sum()
             ref_wx_mae, ref_wx_per, ref_wx_h = score(wx_test, "forecast_mwh", denom_wx)
+            signed_rows[year] = (
+                signed_cash(wx_test, "forecast_mwh") / max(denom_wx, 1),
+                signed_cash(wx_test, "wx_blend") / max(denom_wx, 1),
+            )
         rows = [
             ("Naive (floor)", test, "naive", denom, tso_mae, tso_per),
             ("Grid operators' forecast (SMARD 411)", test, "forecast_mwh", denom, tso_mae, tso_per),
@@ -147,8 +166,9 @@ def main():
     a("fit out of sample on the 90 days before each origin and frozen.")
     a("")
     a("Metric: volume at risk = |schedule error| x |day-ahead price| — negative")
-    a("prices must not reward an error (7.8% of the main window's hours are")
-    a("negative); signed cash is reported in the main report as context only.")
+    a(f"prices must not reward an error ({neg_share:.1%} of the main window's")
+    a(f"{len(ev_ts):,} hours are negative, computed on the mirrored eval frame);")
+    a("signed cash is reported in the main report as context only.")
     a("")
     a("| Origin | Forecaster | MAE (MWh/h) | Volume at risk per MWh scheduled | Improvement vs the operator's forecast on the SAME hours (+ = better) | Hours |")
     a("|---|---|---:|---:|---:|---:|")
@@ -176,6 +196,15 @@ def main():
         if len(sub):
             wins = sum(1 for _, r in sub.iterrows() if r.per_mwh < r.ref_per_mwh)
             a(f"- {blend_label}: less volume at risk per MWh scheduled than the operators' forecast (on the same hours) in {wins}/{len(sub)} origin years.")
+    ops_ahead = {y: v for y, v in signed_rows.items() if v[0] < v[1]}
+    if ops_ahead:
+        per_year = "; ".join(
+            f"{y}: operators EUR {v[0]:.2f} vs blend EUR {v[1]:.2f}"
+            for y, v in sorted(ops_ahead.items())
+        )
+        a("- On signed cash (context only, never the ranking metric) the operators'")
+        a(f"  forecast also ranks ahead of the weather blend in {', '.join(str(y) for y in sorted(ops_ahead))}")
+        a(f"  ({per_year} per MWh scheduled); volume at risk stays the ranking metric.")
     a("- The per-year direction, not any single year, is the robustness claim;")
     a("  the flagship numbers remain those of the last-365-day window in")
     a("  reports/decision_analysis_" + date.today().isoformat() + ".md.")
