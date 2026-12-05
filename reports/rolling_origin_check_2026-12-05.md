@@ -8,28 +8,28 @@ fit out of sample on the 90 days before each origin and frozen.
 
 | Origin | Forecaster | MAE (MWh/h) | Cost per MWh scheduled | Improvement vs operators' forecast (+ = better) | Hours |
 |---|---|---:|---:|---:|---:|
-| 2023 | Naive (floor) | 2,340 | EUR 3.4967 | MAE -20.4% / cost -6.6% | 8760 |
-| 2023 | Grid operators' forecast (SMARD 411) | 1,943 | EUR 3.2803 | — | 8760 |
-| 2023 | Repo base model (calendar+history) | 1,972 | EUR 2.9246 | MAE -1.5% / cost +10.8% | 8760 |
-| 2023 | Blend: base model + operators' forecast | 1,690 | EUR 2.5199 | MAE +13.0% / cost +23.2% | 8760 |
-| 2024 | Naive (floor) | 2,656 | EUR 4.1730 | MAE -35.3% / cost -33.5% | 8784 |
-| 2024 | Grid operators' forecast (SMARD 411) | 1,963 | EUR 3.1266 | — | 8784 |
-| 2024 | Repo base model (calendar+history) | 2,103 | EUR 3.4016 | MAE -7.1% / cost -8.8% | 8784 |
-| 2024 | Blend: base model + operators' forecast | 1,772 | EUR 2.7545 | MAE +9.7% / cost +11.9% | 8784 |
-| 2024 | Repo weather model | 1,722 | EUR 2.5177 | MAE +12.2% / cost +19.5% | 8339 |
-| 2024 | Blend: weather model + operators' forecast | 1,551 | EUR 2.2243 | MAE +21.0% / cost +28.9% | 8339 |
-| 2025 | Naive (floor) | 2,616 | EUR 4.2541 | MAE -35.3% / cost -49.8% | 8760 |
-| 2025 | Grid operators' forecast (SMARD 411) | 1,933 | EUR 2.8403 | — | 8760 |
-| 2025 | Repo base model (calendar+history) | 2,029 | EUR 3.1639 | MAE -5.0% / cost -11.4% | 8760 |
-| 2025 | Blend: base model + operators' forecast | 1,743 | EUR 2.5727 | MAE +9.8% / cost +9.4% | 8760 |
-| 2025 | Repo weather model | 1,807 | EUR 2.9826 | MAE +6.5% / cost -5.0% | 8760 |
-| 2025 | Blend: weather model + operators' forecast | 1,649 | EUR 2.5987 | MAE +14.7% / cost +8.5% | 8760 |
-| 2026 | Naive (floor) | 2,815 | EUR 6.4210 | MAE -31.9% / cost -30.4% | 8115 |
-| 2026 | Grid operators' forecast (SMARD 411) | 2,135 | EUR 4.9255 | — | 8115 |
-| 2026 | Repo base model (calendar+history) | 2,212 | EUR 4.8608 | MAE -3.6% / cost +1.3% | 8115 |
-| 2026 | Blend: base model + operators' forecast | 2,000 | EUR 4.5421 | MAE +6.3% / cost +7.8% | 8115 |
-| 2026 | Repo weather model | 1,896 | EUR 4.6413 | MAE +11.2% / cost +5.8% | 8113 |
-| 2026 | Blend: weather model + operators' forecast | 1,895 | EUR 4.4613 | MAE +11.2% / cost +9.4% | 8113 |
+| 2023 | Naive (floor) | 2,340 | EUR 5.2968 | MAE -20.4% / cost -16.5% | 8760 |
+| 2023 | Grid operators' forecast (SMARD 411) | 1,943 | EUR 4.5465 | — | 8760 |
+| 2023 | Repo base model (calendar+history) | 1,972 | EUR 4.4161 | MAE -1.5% / cost +2.9% | 8760 |
+| 2023 | Blend: base model + operators' forecast | 1,690 | EUR 3.8252 | MAE +13.0% / cost +15.9% | 8760 |
+| 2024 | Naive (floor) | 2,656 | EUR 5.3757 | MAE -35.3% / cost -35.4% | 8784 |
+| 2024 | Grid operators' forecast (SMARD 411) | 1,963 | EUR 3.9702 | — | 8784 |
+| 2024 | Repo base model (calendar+history) | 2,103 | EUR 4.3940 | MAE -7.1% / cost -10.7% | 8784 |
+| 2024 | Blend: base model + operators' forecast | 1,772 | EUR 3.5939 | MAE +9.7% / cost +9.5% | 8784 |
+| 2024 | Repo weather model | 1,722 | EUR 3.2628 | MAE +12.2% / cost +17.8% | 8339 |
+| 2024 | Blend: weather model + operators' forecast | 1,551 | EUR 2.9489 | MAE +21.0% / cost +25.7% | 8339 |
+| 2025 | Naive (floor) | 2,616 | EUR 4.7810 | MAE -35.3% / cost -44.2% | 8760 |
+| 2025 | Grid operators' forecast (SMARD 411) | 1,933 | EUR 3.3162 | — | 8760 |
+| 2025 | Repo base model (calendar+history) | 2,029 | EUR 3.6405 | MAE -5.0% / cost -9.8% | 8760 |
+| 2025 | Blend: base model + operators' forecast | 1,743 | EUR 3.0114 | MAE +9.8% / cost +9.2% | 8760 |
+| 2025 | Repo weather model | 1,807 | EUR 3.3534 | MAE +6.5% / cost -1.1% | 8760 |
+| 2025 | Blend: weather model + operators' forecast | 1,649 | EUR 2.9687 | MAE +14.7% / cost +10.5% | 8760 |
+| 2026 | Naive (floor) | 2,815 | EUR 7.6588 | MAE -31.9% / cost -38.4% | 8115 |
+| 2026 | Grid operators' forecast (SMARD 411) | 2,135 | EUR 5.5341 | — | 8115 |
+| 2026 | Repo base model (calendar+history) | 2,212 | EUR 5.9848 | MAE -3.6% / cost -8.1% | 8115 |
+| 2026 | Blend: base model + operators' forecast | 2,000 | EUR 5.2586 | MAE +6.3% / cost +5.0% | 8115 |
+| 2026 | Repo weather model | 1,896 | EUR 5.1690 | MAE +11.2% / cost +6.6% | 8113 |
+| 2026 | Blend: weather model + operators' forecast | 1,895 | EUR 5.0325 | MAE +11.2% / cost +9.1% | 8113 |
 
 Stated limits: 2023 has no weather variant (the free GFS previous-runs
 archive starts 2022-10 — under a year of training); 2026 is the year to

@@ -36,14 +36,14 @@ enters as the forecast **as issued the day before**, never as observations).
 Full checkable output:
 [`reports/decision_analysis_2026-12-05.md`](reports/decision_analysis_2026-12-05.md).
 
-| Forecaster | MAE (MWh/h) | Error cost at real day-ahead prices | Cost per MWh scheduled |
+| Forecaster | MAE (MWh/h) | Volume at risk | Volume at risk per MWh scheduled |
 |---|---:|---:|---:|
-| Naive: "same hour last week" (the floor, not a company method) | 2,858 | EUR 2.980 bn | EUR 6.34 |
-| **Grid operators' published day-ahead forecast** (SMARD 411, the company-grade public reference) | 2,132 | EUR 2.246 bn | EUR 4.78 |
-| Repo model, calendar + history (previous release) | 2,274 | EUR 2.279 bn | EUR 4.85 |
-| **Repo model + free day-ahead weather forecast** | 1,956 | EUR 2.173 bn | **EUR 4.62** |
-| **Blend: repo weather model + the grid operators' forecast** | **1,844** | **EUR 2.011 bn** | **EUR 4.28** |
-| Oracle: perfect weather foresight (upper bound, not deployable) | 1,961 | EUR 2.158 bn | EUR 4.59 |
+| Naive: "same hour last week" (the floor, not a company method) | 2,858 | EUR 3.519 bn | EUR 7.48 |
+| **Grid operators' published day-ahead forecast** (SMARD 411, the company-grade public reference) | 2,132 | EUR 2.511 bn | EUR 5.34 |
+| Repo model, calendar + history (previous release) | 2,274 | EUR 2.767 bn | EUR 5.88 |
+| **Repo model + free day-ahead weather forecast** | 1,956 | EUR 2.385 bn | **EUR 5.07** |
+| **Blend: repo weather model + the grid operators' forecast** | **1,844** | **EUR 2.239 bn** | **EUR 4.76** |
+| Oracle: perfect weather foresight (upper bound, not deployable) | 1,961 | EUR 2.365 bn | EUR 5.03 |
 
 Test window: the last full year (8,759 hours, every forecaster scored on the
 identical hours).
@@ -56,40 +56,52 @@ over 480 hours), and it tracks realised load at 4.01% MAPE / 0.955
 correlation. The measurements are stated in `scripts/fetch_smard_forecast.py`
 and reproduced from scratch by `scripts/verify_smard_411_provenance.py`.
 
+**The metric — volume at risk:** errors settle as exposure,
+`|schedule error| x |day-ahead price|` — the desk pays the spread whether
+long or short. 7.8% of test hours carry negative prices, so a raw
+`|error| x price` metric silently REWARDS errors in those hours and
+understates the cost of being wrong by ~11% on this window; the earlier
+version of this README used it (found by an independent cross-check,
+verified on the repo's own data, fixed — every number below is post-fix).
+Signed cash (`error x price`) is context only and lives in the report.
+
 **Not a one-year artifact:** the blend's win holds across rolling
-calendar-year origins — in 2023, 2024, 2025 and 2026-to-date it is cheaper
-per MWh scheduled than the grid operators' own forecast in every year,
-including the base-model blend that uses no weather at all. Full table:
+calendar-year origins — in 2023, 2024, 2025 and 2026-to-date it carries
+less volume at risk per MWh scheduled than the grid operators' own
+forecast in every year, including the base-model blend that uses no
+weather at all. Full table:
 [`reports/rolling_origin_check_2026-12-05.md`](reports/rolling_origin_check_2026-12-05.md).
 
 **The claim, sized to what the data shows:**
 - The **blend** — this repo's weather model combined with the operators' own
   public forecast (weight 0.55/0.45, fit out-of-sample on a validation window,
-  then frozen) — **beats the grid operators' own published forecast by 10.5%**
-  on cost per MWh scheduled (EUR 4.28 vs EUR 4.78): EUR 235 m lower settlement
-  cost over the test year on a national-scale schedule. The repo's weather
-  model alone beats it by 3.3%. The challenge the company cannot wave away:
-  their own forecast plus one free, independent model beats their forecast
-  alone.
-- **Independently audited, then tightened:** the division's verifier found the
-  known-load window used 1-2 h of D-1 data that publishes after the stated
-  cutoff. The window now ends at the strictly-safe D-1 07:00 row and every
-  number on this page is post-fix. The blend's win survived the fix
-  (11.8% -> 10.5%); the weather model's solo win shrank (6.0% -> 3.3%); the
-  calendar+history model alone sits slightly behind the operator — the free
+  then frozen) — **beats the grid operators' own published forecast by 10.8%**
+  on volume at risk per MWh scheduled (EUR 4.76 vs EUR 5.34): EUR 272 m lower
+  volume at risk over the test year on a national-scale schedule. The repo's
+  weather model alone beats it by 5.0%. The challenge the company cannot wave
+  away: their own forecast plus one free, independent model beats their
+  forecast alone.
+- **Independently audited, then tightened twice:** the division's verifier
+  found the known-load window leaked 1-2 h past the cutoff (fixed: window
+  ends at the strictly-safe D-1 07:00 row), and an independent builder
+  cross-check found the raw |error| x price metric rewarded errors in
+  negative-price hours (fixed: volume at risk, above). Every number on this
+  page is post-fix.
+- The calendar+history model alone LOSES to the operators' forecast on both
+  accuracy (2,274 vs 2,132 MAE) and risk (EUR 5.88 vs EUR 5.34) — the free
   weather forecast and the combination are what win.
 - The weather input is **free**: NOAA GFS day-ahead forecasts as issued
   (Open-Meteo previous-runs archive, tokenless, no API key), proven to be real
   forecasts (MAE 0.90 C vs observed, corr 0.9908) — never re-labelled actuals.
 - **The spending answer (oracle bound):** perfect weather foresight reaches
-  EUR 4.59/MWh — within 0.7% of the free forecast (EUR 4.62). Better
+  EUR 5.03/MWh — within 0.8% of the free forecast (EUR 5.07). Better
   weather *input* buys almost nothing further here; the free forecast already
   carries nearly all extractable temperature signal. Do not buy vendor weather
   for this decision.
 - **The honest residual:** in the single most expensive ISO week of the test
-  window (Jan 2026, mean price EUR 179.94/MWh) the operator still wins —
-  EUR 134.7 m vs the blend's EUR 146.4 m (naive: EUR 317.6 m). Year-round the
-  blend wins; that worst-week residual is *not* temperature (the oracle
+  window (Jan 2026, mean day-ahead price EUR 179.94/MWh) the operator still
+  wins — EUR 138.4 m vs the blend's EUR 150.9 m (naive: EUR 326.8 m). Year-round
+  the blend wins; that worst-week residual is *not* temperature (the oracle
   proves it) and is attributed, as labelled inference, to the operator's
   ensembles, regional detail and human post-processing.
 - Scoring caveat: SMARD's forecast is scored with the values SMARD publishes
@@ -105,7 +117,7 @@ imbalance assumption, clearly labelled, and states that a credentialed reBAP
 feed is what would make it a measured number.
 
 **Recommendation the analysis supports:**
-1. Judge a forecaster in EUR of avoided settlement cost at real prices —
+1. Judge a forecaster in EUR of avoided volume at risk at real prices —
    against what companies actually run, not a strawman.
 2. Run the blend: the operator's public forecast plus one free independent
    model is the decision-grade day-ahead schedule on this data.
@@ -229,7 +241,7 @@ byte-identically.
 
 **Known limits (the honest list)**
 - The blend beats the operator's published forecast year-round, but NOT in the
-  single most expensive week of the test window (EUR 146.4 m vs EUR 134.7 m);
+  single most expensive week of the test window (EUR 150.9 m vs EUR 138.4 m);
   the oracle bound shows that residual is not temperature — the remaining edge
   is attributed to the operator's ensembles / regional detail / human
   post-processing, as inference, not measurement.

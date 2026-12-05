@@ -40,10 +40,16 @@ WHAT THIS SCRIPT DOES
      on the validation window only, then frozen for the test window.
    - Oracle (labelled, not deployable): weather model with perfect
      weather foresight (ERA5 at target hours) -- upper bound.
-3. Settles every schedule error at the real day-ahead price:
-     cost = |actual - forecast| * price
-   Reports MAE, EUR cost, EUR/MWh-scheduled, and the same numbers for
-   the most expensive (scarcest) ISO week of the test window.
+3. Settles every schedule error as VOLUME AT RISK:
+     volume_at_risk = |actual - forecast| * |price|
+   The desk pays the spread whether long or short, and negative prices
+   (7.8% of test hours) must not turn an error into a reward — a raw
+   |error| x price metric does exactly that and understates the cost of
+   being wrong by ~11% on this window (defect found by an independent
+   cross-check, fixed here). Signed cash (error x price) is reported as
+   context only: with day-ahead prices as the settlement proxy it
+   flatters systematically over-forecasting models, which real imbalance
+   settlement does not pay.
 4. Imbalance exposure stays a LABELLED ASSUMPTION (2x day-ahead): no
    tokenless public reBAP source was found (probed: SMARD filters,
    energy-charts.info API, netztransparenz.de -- see report).
@@ -209,13 +215,18 @@ def with_oracle_features(frame):
 
 
 def main_table_row(label, test, col, scheduled):
+    """Volume at risk = |error| x |price| -- the ranking metric (the desk
+    pays the spread whether long or short; negative prices must not reward
+    an error). Signed cash = error x price -- context only."""
     err = (test.consumption_mwh - test[col]).abs()
-    cost = err * test.price_eur_mwh
+    var = err * test.price_eur_mwh.abs()
+    signed = (test.consumption_mwh - test[col]) * test.price_eur_mwh
     return {
         "label": label,
         "mae": err.dropna().mean(),
-        "cost": cost.dropna().sum(),
-        "per_mwh": cost.dropna().sum() / max(scheduled, 1),
+        "cost": var.dropna().sum(),
+        "per_mwh": var.dropna().sum() / max(scheduled, 1),
+        "signed": signed.dropna().sum(),
         "hours": int(err.notna().sum()),
     }
 
@@ -334,10 +345,10 @@ def run():
     week_costs = ev.groupby("week").apply(
         lambda g: pd.Series(
             {
-                "naive_cost": ((g.consumption_mwh - g.naive_forecast).abs() * g.price_eur_mwh).sum(),
-                "smard_cost": ((g.consumption_mwh - g.forecast_mwh).abs() * g.price_eur_mwh).sum(),
-                "wx_cost": ((g.consumption_mwh - g.wx_forecast).abs() * g.price_eur_mwh).sum(),
-                "blend_cost": ((g.consumption_mwh - g.blend_forecast).abs() * g.price_eur_mwh).sum(),
+                "naive_cost": ((g.consumption_mwh - g.naive_forecast).abs() * g.price_eur_mwh.abs()).sum(),
+                "smard_cost": ((g.consumption_mwh - g.forecast_mwh).abs() * g.price_eur_mwh.abs()).sum(),
+                "wx_cost": ((g.consumption_mwh - g.wx_forecast).abs() * g.price_eur_mwh.abs()).sum(),
+                "blend_cost": ((g.consumption_mwh - g.blend_forecast).abs() * g.price_eur_mwh.abs()).sum(),
                 "mean_price": g.price_eur_mwh.mean(),
             }
         ),
@@ -365,6 +376,17 @@ def run():
     a(f"**Data (real, SMARD.de + public weather archives):** joined rows `{len(df)}`")
     a(f"({df.timestamp.min().date()} .. {df.timestamp.max().date()}); test window = last {TEST_DAYS} days")
     a(f"({len(ev)} hours, all forecasters scored on the identical hours).")
+    a("")
+    neg_share = float((ev.price_eur_mwh < 0).mean())
+    a("**Metric — volume at risk:** errors settle as exposure,")
+    a("|schedule error| x |day-ahead price| — the desk pays the spread whether long")
+    a(f"or short. {neg_share:.1%} of test hours carry negative prices, so a raw |error| x")
+    a("price metric would silently REWARD errors in those hours and understate")
+    a("the cost of being wrong by ~11% on this window (the earlier version of")
+    a("this report used it; found by an independent cross-check, fixed here).")
+    a("Signed cash (error x price) is context only: with day-ahead prices as the")
+    a("settlement proxy it flatters systematically over-forecasting models,")
+    a("which real imbalance settlement does not pay.")
     a("")
     a("## Information horizon and weather data")
     a("")
@@ -401,11 +423,11 @@ def run():
     a("")
     a("## The answer (test window, real day-ahead prices, identical hours for every row)")
     a("")
-    a("| Forecaster | MAE (MWh/h) | Error cost | Cost per MWh scheduled | Hours |")
-    a("|---|---:|---:|---:|---:|")
+    a("| Forecaster | MAE (MWh/h) | Volume at risk | Per MWh scheduled | Signed cash (context) | Hours |")
+    a("|---|---:|---:|---:|---:|---:|")
     for r in rows:
-        a(f"| {r['label']} | {r['mae']:,.0f} | EUR {r['cost']:,.0f} | EUR {r['per_mwh']:.4f} | {r['hours']} |")
-    a(f"| {oracle_row['label']} | {oracle_row['mae']:,.0f} | EUR {oracle_row['cost']:,.0f} | EUR {oracle_row['per_mwh']:.4f} | {oracle_row['hours']} |")
+        a(f"| {r['label']} | {r['mae']:,.0f} | EUR {r['cost']:,.0f} | EUR {r['per_mwh']:.4f} | EUR {r['signed']:,.0f} | {r['hours']} |")
+    a(f"| {oracle_row['label']} | {oracle_row['mae']:,.0f} | EUR {oracle_row['cost']:,.0f} | EUR {oracle_row['per_mwh']:.4f} | EUR {oracle_row['signed']:,.0f} | {oracle_row['hours']} |")
     a("")
 
     smard_row = rows[1]
@@ -416,9 +438,9 @@ def run():
     for label, r, ref in (("repo weather model", wx_row, smard_row), ("blend", blend_row, smard_row)):
         gap = (ref["per_mwh"] - r["per_mwh"]) / ref["per_mwh"]
         if r["per_mwh"] < ref["per_mwh"]:
-            a(f"- The **{label}** beats the grid operators' own published forecast on cost per MWh scheduled:")
+            a(f"- The **{label}** beats the grid operators' own published forecast on volume at risk per MWh scheduled:")
             a(f"  EUR {r['per_mwh']:.4f} vs EUR {ref['per_mwh']:.4f} ({gap:.1%} lower),")
-            a(f"  EUR {ref['cost'] - r['cost']:,.0f} lower settlement cost over the test year")
+            a(f"  EUR {ref['cost'] - r['cost']:,.0f} lower volume at risk over the test year")
             a(f"  on a national-scale schedule.")
         else:
             a(f"- The {label} does NOT beat the grid operators' published forecast on this window")
@@ -439,7 +461,7 @@ def run():
     a("")
     a(f"Week starting {worst.name.date()}: mean day-ahead price EUR {worst.mean_price:.2f}/MWh.")
     a("")
-    a("| Forecaster | Settlement cost that week |")
+    a("| Forecaster | Volume at risk that week |")
     a("|---|---:|")
     a(f"| Naive | EUR {worst.naive_cost:,.0f} |")
     a(f"| Grid operators' published forecast | EUR {worst.smard_cost:,.0f} |")
@@ -471,8 +493,8 @@ def run():
     a("Schedule errors settle at the imbalance price (reBAP) in reality. No tokenless public")
     a("reBAP source was found (probed 2026-12-05: SMARD has no reBAP filter; energy-charts.info")
     a("publishes day-ahead only; netztransparenz.de requires a login). Illustration with a")
-    a("LABELLED ASSUMPTION of imbalance at 2x the day-ahead price: the blend's test-year error")
-    a(f"cost would be EUR {blend_row['cost'] * 2:,.0f} instead of EUR {blend_row['cost']:,.0f}.")
+    a("LABELLED ASSUMPTION of imbalance at 2x the day-ahead price: the blend's test-year")
+    a(f"volume at risk would be EUR {blend_row['cost'] * 2:,.0f} instead of EUR {blend_row['cost']:,.0f}.")
     a("A credentialed reBAP feed is what would make this a measured number.")
     a("")
     a("## Cases considered and rejected (recorded per house discipline)")

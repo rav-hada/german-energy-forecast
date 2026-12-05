@@ -49,8 +49,11 @@ def w_star_on_validation(val_pred, val_tso, val_actual):
 
 
 def score(frame, col, denom):
+    """Volume at risk = |error| x |price|: negative prices must not reward an
+    error (7.8% of hours are negative-priced). Signed cash stays out of the
+    ranking — see decision_analysis.py's metric note."""
     err = (frame.consumption_mwh - frame[col]).abs()
-    cost = err * frame.price_eur_mwh
+    cost = err * frame.price_eur_mwh.abs()
     return err.dropna().mean(), cost.dropna().sum() / max(denom, 1), int(err.notna().sum())
 
 
