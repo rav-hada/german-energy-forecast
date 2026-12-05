@@ -7,6 +7,7 @@ does not need Docker/Postgres; the DAG keeps its own copy in Postgres.
 import requests
 import pandas as pd
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 FILTER_ID = 413  # SMARD wholesale day-ahead price, EUR/MWh
 REGION = "DE"
@@ -33,7 +34,7 @@ def fetch_prices():
             if value is None:
                 continue
             rows.append({
-                "timestamp": datetime.fromtimestamp(ts_ms / 1000),
+                "timestamp": datetime.fromtimestamp(ts_ms / 1000, tz=ZoneInfo("Europe/Berlin")),
                 "price_eur_mwh": value,
             })
 

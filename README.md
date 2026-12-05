@@ -25,47 +25,52 @@ naive baseline" answers the decision.
 
 ## 📊 The answer, from real data (no synthetic numbers in this section)
 
-All figures are produced by `scripts/decision_analysis.py` from real SMARD
-series — national consumption (filter 410) and wholesale day-ahead prices
-(filter 413) — on a chronological split with no leakage. Full output, checkable
-line by line: [`reports/decision_analysis_2026-12-05.md`](reports/decision_analysis_2026-12-05.md).
+All figures are produced by `scripts/decision_analysis.py` from three real SMARD
+series — actual grid load (filter 410), the Bundesnetzagentur's own published
+day-ahead grid-load forecast (filter 411), and wholesale day-ahead prices
+(filter 413) — labelled on the market's Europe/Berlin clock, chronological split,
+no leakage (the model sees only hours published by 10:00 the day before, the
+real information horizon of a day-ahead schedule). Full checkable output:
+[`reports/decision_analysis_2026-12-05.md`](reports/decision_analysis_2026-12-05.md).
 
-Test window: the last full year (8,760 hours).
+Test window: the last full year (8,761 hours, Dec 2025 – Dec 2026).
 
 | Forecaster | Mean absolute error | Error cost at real day-ahead prices | Cost per MWh scheduled |
 |---|---:|---:|---:|
-| Naive: "same hour last week" | 2,570 MWh/h | EUR 1.95 bn | EUR 4.19 |
-| Random Forest (this repo) | 1,554 MWh/h | EUR 1.15 bn | **EUR 2.48** |
+| Naive: "same hour last week" (the floor, not a company method) | 2,858 MWh/h | EUR 2.98 bn | EUR 6.34 |
+| **SMARD's published grid-load forecast** (the company-grade public reference) | **2,132 MWh/h** | **EUR 2.247 bn** | **EUR 4.78** |
+| Random Forest (this repo) | 2,258 MWh/h | EUR 2.248 bn | EUR 4.78 |
 
-The model is ~41% cheaper per MWh scheduled than the baseline a hiring manager
-will ask about first. These are national-scale totals; a real supplier's
-portfolio is a fraction, so the transferable number is the per-MWh figure.
+**The claim, sized to what the data shows:** the repo's model MATCHES the grid
+operator's own published forecast on error cost (EUR 4.78 per MWh scheduled,
+within 0.1% of SMARD's) — it does not beat it. What the repo offers is that
+parity at zero license cost, from public sovereign data, fully reproducible
+from three scripts — not an accuracy win. Beating the naive floor is the floor
+itself, not a result: EUR 733 m lower settlement cost over the test year on a
+national-scale schedule; the per-MWh-scheduled figure is the transferable number.
 
-**Where it bites — the scarcity scenario (worst ISO week of the test year, Jan 2025):**
-
-- A cold snap broke the naive rule: its error that week averaged 7,177 MWh/h
-  against a test-year mean of 2,570.
-- Settlement cost that single week: **EUR 117.7 m naive vs EUR 32.8 m with the
-  model** — the forecast's value concentrates exactly where prices spike.
-- One hour tells the story: 8 Jan 2025, 15:00 — €318.74/MWh, actual load 71,169
-  MWh vs the naive schedule 53,930 MWh: a €5.5 m hour.
+**Scarcity scenario (most expensive ISO week of the test window, Jan 2026,
+mean day-ahead price EUR 179.94/MWh):** naive EUR 317.6 m, this repo's model
+EUR 165.7 m, SMARD's own forecast EUR 134.7 m. In the worst week the grid
+operator's forecast is still better — the honest gap a weather-aware model
+would have to close.
 
 **Cost of being wrong, honestly bounded (labelled assumption, not data):**
-this repo holds day-ahead prices only. German schedule errors actually settle
-at the imbalance price (reBAP), which is not in this dataset — so the repo
+this repo holds day-ahead prices only; German schedule errors actually settle
+at the imbalance price (reBAP), which is not in this dataset. The report
 illustrates a 2x-day-ahead imbalance assumption, clearly labelled, and states
-that replacing the multiplier with a reBAP feed is what would make it a
-measured number.
+that a reBAP feed is what would make it a measured number.
 
 **Recommendation the analysis supports:**
 
-1. A naive "same-hour-last-week" schedule is hard to beat on smooth national
-   load — a model must justify itself in EUR of avoided settlement cost, not
-   MAE points. This one does: EUR 2.48 vs EUR 4.19 per MWh scheduled.
-2. Forecast work pays in scarce weeks: that is where naive rules break and
-   where a hiring manager's money is made or lost.
-3. The next real improvement is not a fancier regressor but price-aware
-   features (weather, holidays) and an imbalance-price feed.
+1. Judge a forecaster in EUR of avoided settlement cost at real prices, not in
+   MAE points — and against what companies actually run, not a strawman.
+2. Parity with the grid operator's published forecast is achievable with
+   calendar + load history alone, at zero cost — which makes it a credible
+   internal baseline for any supplier.
+3. The path to actually beating the reference is known and named: weather
+   features (the operator's forecasters have them; this model does not) and an
+   imbalance-price feed to settle errors realistically.
 
 ## 🏗️ The system behind the answer (End-to-End MLOps)
 
@@ -116,8 +121,10 @@ docker-compose up -d --build
 
 ### Decision analysis (standalone, no Docker needed)
 ```bash
-python scripts/fetch_prices.py      # writes data/prices_day_ahead.csv
-python scripts/decision_analysis.py # writes reports/decision_analysis_<date>.md
+python scripts/fetch_consumption_csv.py  # data/consumption_gridload.csv (410)
+python scripts/fetch_prices.py          # data/prices_day_ahead.csv (413)
+python scripts/fetch_smard_forecast.py  # data/smard_forecast.csv (411)
+python scripts/decision_analysis.py     # -> reports/decision_analysis_<date>.md
 ```
 Requires: `requests`, `pandas`, `scikit-learn` (`requirements.txt`).
 
@@ -126,7 +133,8 @@ Requires: `requests`, `pandas`, `scikit-learn` (`requirements.txt`).
 ```text
 ├── dags/                        # Airflow orchestration
 ├── scripts/
-│   ├── fetch_energy_data.py     # SMARD consumption (filter 410)
+│   ├── fetch_consumption_csv.py # SMARD actual grid load (filter 410)
+│   ├── fetch_smard_forecast.py   # SMARD's own day-ahead forecast (filter 411)
 │   ├── fetch_prices.py          # SMARD day-ahead prices (filter 413)
 │   ├── train_model.py           # Random Forest training
 │   └── decision_analysis.py     # the EUR cost of forecast error
@@ -149,8 +157,12 @@ Requires: `requests`, `pandas`, `scikit-learn` (`requirements.txt`).
 - **Zero-cost infrastructure**: production-grade stack, localhost Docker.
 
 **Known limits (the honest list)**
-- Univariate load model: weather and holidays are the obvious next features —
-  the cold-snap week in the analysis is exactly where they would pay.
+- The model does NOT beat the grid operator's published forecast (filter 411);
+  it matches it. The named path to beating it: weather features, which the
+  operator's forecasters have and this model deliberately lacks.
+- A real 2-hour timestamp shift was found in the original Docker ingestion
+  (UTC container clock vs the market's Europe/Berlin labels) and is fixed in
+  the CSV fetchers; all three series now share one clock.
 - Error settlement uses day-ahead prices; a reBAP feed would make the imbalance
   cost a measured number instead of a labelled assumption.
 - The pipeline forecasts national consumption; a supplier-specific portfolio
