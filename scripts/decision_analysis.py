@@ -26,7 +26,9 @@ WHAT THIS SCRIPT DOES
    - observed temperature (ERA5; proxy for the weather known at
      issuance, and the ORACLE upper bound; never a forecast feature)
 2. Trains next-day forecasters under the real information horizon
-   (only data published by D-1 10:00 Berlin, the day-ahead cutoff):
+   (only data public before the ~12:00 D-1 issuance — the known-load
+   window ends at the D-1 07:00 row, public ~09:10 at SMARD's measured
+   <=1.1 h post-completion delay):
    - Naive baseline: "same hour, same weekday, last week"
    - The repo's previous model: Random Forest, calendar + load history
      only (kept unchanged so the upgrade is measurable)
@@ -136,12 +138,15 @@ def federal_holidays(years):
 def add_features(df):
     """Features under the day-ahead publication cutoff.
 
-    A day-ahead schedule is issued on D-1 with actual load known only to
-    D-1 10:00 (SMARD's publication delay; the public reference backtests
-    use the same cutoff). For a target hour on day D the model may use:
+    A day-ahead schedule is issued on D-1 around 12:00 Berlin. Under
+    SMARD's start-of-hour labels an hour labelled 07:00 covers 07:00-08:00,
+    and SMARD publishes with a measured delay of <= ~1.1 h after the hour
+    completes (measured from this repo's own fetch log), so the last row
+    safely public before issuance is the D-1 07:00 row (public ~09:10).
+    For a target hour on day D the model may use:
       - calendar (hour, day of week), federal-holiday flag
       - the same hour one and two weeks earlier (fully published)
-      - the mean of the 24 known hours ending D-1 10:00 (load and temp)
+      - the mean of the 24 known hours ending D-1 07:00 (load and temp)
       - the D-day weather FORECAST as issued the day before (hourly
         value + D-day min/mean/max -- the whole forecast is in hand)
     It may NOT use D-day actual load or observed D-day weather.
@@ -158,14 +163,16 @@ def add_features(df):
     n_fallback = int(out.temp_act_c.isna().sum() - out[["temp_act_c", "temp_fc_c"]].isna().all(axis=1).sum())
 
     ts = out.set_index("timestamp")
-    # 24h rolling mean ending at a timestamp -> value of the window that
-    # a target date's forecaster would know (window ends D-1 10:00).
+    # 24h rolling mean ending at a timestamp -> the value of the window
+    # the target date's forecaster would know: ends at the D-1 07:00 row
+    # (completes 08:00, public ~09:10 at SMARD's measured <=1.1h delay),
+    # strictly before the ~12:00 day-ahead issuance.
     roll_load = ts.consumption_mwh.rolling("24h").mean()
     roll_load_n = ts.consumption_mwh.rolling("24h").count()
     roll_temp = ts.temp_obs.rolling("24h").mean()
     roll_temp_n = ts.temp_obs.rolling("24h").count()
 
-    day = out.timestamp.dt.normalize() - pd.Timedelta(hours=14)  # D-1 10:00
+    day = out.timestamp.dt.normalize() - pd.Timedelta(hours=17)  # D-1 07:00
     known = roll_load.reindex(day)
     known_n = roll_load_n.reindex(day)
     # (day contains one entry per row -> 24 identical windows per target
@@ -361,8 +368,9 @@ def run():
     a("")
     a("## Information horizon and weather data")
     a("")
-    a("- All features obey the day-ahead cutoff: nothing is used that was not published")
-    a("  by 10:00 Europe/Berlin on D-1.")
+    a("- All features obey the measured-safe day-ahead cutoff: nothing is used that")
+    a("  was not public before the ~12:00 D-1 issuance (the 24h known window ends at")
+    a("  the D-1 07:00 row, public ~09:10 at SMARD's measured <=1.1h delay).")
     a(f"- Day-ahead forecast temperature: NOAA GFS, **as issued** on the UTC day before")
     a("  each target hour (Open-Meteo previous-runs archive; tokenless). Proof it is a")
     a(f"  real forecast, not re-labelled actuals: MAE vs observed {wx_mae_c:.2f} C, corr {wx_corr:.4f}")
@@ -416,9 +424,10 @@ def run():
             a(f"- The {label} does NOT beat the grid operators' published forecast on this window")
             a(f"  (EUR {r['per_mwh']:.4f} vs EUR {ref['per_mwh']:.4f}); the claim stays at parity,")
             a(f"  zero license cost, fully reproducible.")
-    a(f"- The pre-weather model (EUR {base_row['per_mwh']:.4f}) matches the shipped baseline;")
-    a(f"  the weather features moved the error cost from EUR {base_row['per_mwh']:.4f} to")
-    a(f"  EUR {wx_row['per_mwh']:.4f} per MWh scheduled on the identical test hours.")
+    a(f"- The calendar+history model alone (EUR {base_row['per_mwh']:.4f}) does NOT beat the")
+    a(f"  grid operators' forecast (EUR {smard_row['per_mwh']:.4f}) on this window: the free")
+    a(f"  weather forecast (EUR {wx_row['per_mwh']:.4f}) and above all the blend")
+    a(f"  (EUR {blend_row['per_mwh']:.4f}) are what turn the repo from parity-or-worse into a win.")
     a(f"- Versus the naive floor: the blend saves EUR {rows[0]['cost'] - blend_row['cost']:,.0f}")
     a(f"  over the test year on one national-scale schedule (a real supplier's portfolio is")
     a(f"  a fraction — the per-MWh-scheduled figure is the transferable number).")

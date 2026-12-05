@@ -9,8 +9,9 @@ each MWh of forecast error cost when the error settles against the real price?
 
 ## Information horizon and weather data
 
-- All features obey the day-ahead cutoff: nothing is used that was not published
-  by 10:00 Europe/Berlin on D-1.
+- All features obey the measured-safe day-ahead cutoff: nothing is used that
+  was not public before the ~12:00 D-1 issuance (the 24h known window ends at
+  the D-1 07:00 row, public ~09:10 at SMARD's measured <=1.1h delay).
 - Day-ahead forecast temperature: NOAA GFS, **as issued** on the UTC day before
   each target hour (Open-Meteo previous-runs archive; tokenless). Proof it is a
   real forecast, not re-labelled actuals: MAE vs observed 0.90 C, corr 0.9908
@@ -26,44 +27,45 @@ each MWh of forecast error cost when the error settles against the real price?
 
 | Candidate (same training span, Oct 2022 → validation start) | Validation MAE (MWh/h) |
 |---|---:|
-| RF base (same span) | 1891 |
-| RF weather | 1907 |
-| HistGBM weather | 1664 |
+| RF base (same span) | 1923 |
+| RF weather | 1922 |
+| HistGBM weather | 1755 |
 
 Chosen weather-model class: **HistGBM weather** (lowest validation MAE).
-On validation: SMARD 1802, weather model 1664,
-blend 1519 MWh/h — blend weight frozen at w* = 0.60 on the
+On validation: SMARD 1802, weather model 1755,
+blend 1594 MWh/h — blend weight frozen at w* = 0.55 on the
 repo model (fit on validation only, never on test data).
 
 Recorded why (selection was not first-hit): weather features alone did NOT help
-the shipped Random Forest (1907 vs 1891
+the shipped Random Forest (1922 vs 1923
 validation MAE) — the gain required a model class that can exploit the signal:
-gradient boosting (1664).
+gradient boosting (1755).
 
 ## The answer (test window, real day-ahead prices, identical hours for every row)
 
 | Forecaster | MAE (MWh/h) | Error cost | Cost per MWh scheduled | Hours |
 |---|---:|---:|---:|---:|
-| Naive: same hour last week (floor, not a company method) | 2,858 | EUR 2,980,118,902 | EUR 6.3408 | 8759 |
-| Grid operators' published forecast (SMARD 411, company reference) | 2,132 | EUR 2,245,859,346 | EUR 4.7785 | 8759 |
-| Repo model, calendar+history (previously shipped) | 2,258 | EUR 2,247,660,001 | EUR 4.7824 | 8759 |
-| Repo model + day-ahead weather | 1,904 | EUR 2,111,112,625 | EUR 4.4918 | 8759 |
-| Blend: repo weather model + SMARD (w* fit on validation) | 1,814 | EUR 1,979,845,115 | EUR 4.2125 | 8759 |
-| ORACLE: weather model with perfect weather (upper bound, not deployable) | 1,926 | EUR 2,106,405,180 | EUR 4.4818 | 8759 |
+| Naive: same hour last week (floor, not a company method) | 2,858 | EUR 2,980,118,902 | EUR 6.3368 | 8759 |
+| Grid operators' published forecast (SMARD 411, company reference) | 2,132 | EUR 2,245,859,346 | EUR 4.7755 | 8759 |
+| Repo model, calendar+history (previously shipped) | 2,274 | EUR 2,279,288,014 | EUR 4.8466 | 8759 |
+| Repo model + day-ahead weather | 1,956 | EUR 2,172,535,962 | EUR 4.6196 | 8759 |
+| Blend: repo weather model + SMARD (w* fit on validation) | 1,844 | EUR 2,010,603,106 | EUR 4.2752 | 8759 |
+| ORACLE: weather model with perfect weather (upper bound, not deployable) | 1,961 | EUR 2,158,383,094 | EUR 4.5895 | 8759 |
 
 **Comparator reading (claims sized to what the data shows):**
 - The **repo weather model** beats the grid operators' own published forecast on cost per MWh scheduled:
-  EUR 4.4918 vs EUR 4.7785 (6.0% lower),
-  EUR 134,746,721 lower settlement cost over the test year
+  EUR 4.6196 vs EUR 4.7755 (3.3% lower),
+  EUR 73,323,384 lower settlement cost over the test year
   on a national-scale schedule.
 - The **blend** beats the grid operators' own published forecast on cost per MWh scheduled:
-  EUR 4.2125 vs EUR 4.7785 (11.8% lower),
-  EUR 266,014,231 lower settlement cost over the test year
+  EUR 4.2752 vs EUR 4.7755 (10.5% lower),
+  EUR 235,256,240 lower settlement cost over the test year
   on a national-scale schedule.
-- The pre-weather model (EUR 4.7824) matches the shipped baseline;
-  the weather features moved the error cost from EUR 4.7824 to
-  EUR 4.4918 per MWh scheduled on the identical test hours.
-- Versus the naive floor: the blend saves EUR 1,000,273,788
+- The calendar+history model alone (EUR 4.8466) does NOT beat the
+  grid operators' forecast (EUR 4.7755) on this window: the free
+  weather forecast (EUR 4.6196) and above all the blend
+  (EUR 4.2752) are what turn the repo from parity-or-worse into a win.
+- Versus the naive floor: the blend saves EUR 969,515,797
   over the test year on one national-scale schedule (a real supplier's portfolio is
   a fraction — the per-MWh-scheduled figure is the transferable number).
 - Scoring caveat (unchanged): SMARD's forecast is scored with the values SMARD
@@ -78,21 +80,21 @@ Week starting 2026-01-05: mean day-ahead price EUR 179.94/MWh.
 |---|---:|
 | Naive | EUR 317,631,396 |
 | Grid operators' published forecast | EUR 134,747,868 |
-| Repo model + weather | EUR 142,276,152 |
-| Blend | EUR 138,254,483 |
+| Repo model + weather | EUR 156,687,790 |
+| Blend | EUR 146,390,813 |
 
-Honest reading: over the full year the blend is 11.8%
+Honest reading: over the full year the blend is 10.5%
 cheaper per MWh scheduled than the operator's own forecast; in the single most
 expensive week the operator still holds the edge (EUR 134,747,868 vs
-blend EUR 138,254,483). Year-round the blend wins; the worst week is
+blend EUR 146,390,813). Year-round the blend wins; the worst week is
 where the operator's remaining, non-temperature information still pays.
 
 ## Oracle bound (labelled, not deployable)
 
 With perfect weather foresight (ERA5 at target hours) the model reaches MAE
-1,926 MWh/h and EUR 4.4818 per MWh scheduled on
+1,961 MWh/h and EUR 4.5895 per MWh scheduled on
 8759 covered test hours — indistinguishable from the deployable
-model (EUR 4.4918). The finding the oracle buys: with this feature
+model (EUR 4.6196). The finding the oracle buys: with this feature
 set, better weather INPUT buys essentially nothing further. The free day-ahead
 forecast already carries nearly all extractable temperature signal, so the
 operator's worst-week edge must live in what is NOT temperature — ensembles,
@@ -104,7 +106,7 @@ Schedule errors settle at the imbalance price (reBAP) in reality. No tokenless p
 reBAP source was found (probed 2026-12-05: SMARD has no reBAP filter; energy-charts.info
 publishes day-ahead only; netztransparenz.de requires a login). Illustration with a
 LABELLED ASSUMPTION of imbalance at 2x the day-ahead price: the blend's test-year error
-cost would be EUR 3,959,690,229 instead of EUR 1,979,845,115.
+cost would be EUR 4,021,206,211 instead of EUR 2,010,603,106.
 A credentialed reBAP feed is what would make this a measured number.
 
 ## Cases considered and rejected (recorded per house discipline)

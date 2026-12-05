@@ -28,8 +28,10 @@ is exactly where it still loses" answers the decision.
 
 All figures are produced by `scripts/decision_analysis.py` from five real
 public series, labelled on the market's Europe/Berlin clock, chronological
-split, no leakage (every feature obeys the real information horizon: nothing
-is used that was not published by 10:00 on D-1 — including the weather, which
+split, no leakage (every feature obeys the measured-safe information horizon:
+nothing is used that was not already public when the ~12:00 D-1 day-ahead
+schedule is issued — the known-load window ends at the D-1 07:00 row, public
+by ~09:10 at SMARD's measured <=1.1 h publication delay, and the weather
 enters as the forecast **as issued the day before**, never as observations).
 Full checkable output:
 [`reports/decision_analysis_2026-12-05.md`](reports/decision_analysis_2026-12-05.md).
@@ -38,10 +40,10 @@ Full checkable output:
 |---|---:|---:|---:|
 | Naive: "same hour last week" (the floor, not a company method) | 2,858 | EUR 2.980 bn | EUR 6.34 |
 | **Grid operators' published day-ahead forecast** (SMARD 411, the company-grade public reference) | 2,132 | EUR 2.246 bn | EUR 4.78 |
-| Repo model, calendar + history (previous release) | 2,258 | EUR 2.248 bn | EUR 4.78 |
-| **Repo model + free day-ahead weather forecast** | 1,904 | EUR 2.111 bn | **EUR 4.49** |
-| **Blend: repo weather model + the grid operators' forecast** | **1,814** | **EUR 1.980 bn** | **EUR 4.21** |
-| Oracle: perfect weather foresight (upper bound, not deployable) | 1,926 | EUR 2.106 bn | EUR 4.48 |
+| Repo model, calendar + history (previous release) | 2,274 | EUR 2.279 bn | EUR 4.85 |
+| **Repo model + free day-ahead weather forecast** | 1,956 | EUR 2.173 bn | **EUR 4.62** |
+| **Blend: repo weather model + the grid operators' forecast** | **1,844** | **EUR 2.011 bn** | **EUR 4.28** |
+| Oracle: perfect weather foresight (upper bound, not deployable) | 1,961 | EUR 2.158 bn | EUR 4.59 |
 
 Test window: the last full year (8,759 hours, every forecaster scored on the
 identical hours).
@@ -60,24 +62,32 @@ including the base-model blend that uses no weather at all. Full table:
 [`reports/rolling_origin_check_2026-12-05.md`](reports/rolling_origin_check_2026-12-05.md).
 
 **The claim, sized to what the data shows:**
-- The **blend** — this repo's weather model combined with the operator's own
-  public forecast (weight 0.60/0.40, fit out-of-sample on a validation window,
-  then frozen) — **beats the grid operator's own published forecast by 11.8%**
-  on cost per MWh scheduled (EUR 4.21 vs EUR 4.78): EUR 266 m lower settlement
-  cost over the test year on a national-scale schedule. The repo's model alone
-  beats it by 6.0%. The challenge the company cannot wave away: their own
-  forecast plus one free, independent model beats their forecast alone.
+- The **blend** — this repo's weather model combined with the operators' own
+  public forecast (weight 0.55/0.45, fit out-of-sample on a validation window,
+  then frozen) — **beats the grid operators' own published forecast by 10.5%**
+  on cost per MWh scheduled (EUR 4.28 vs EUR 4.78): EUR 235 m lower settlement
+  cost over the test year on a national-scale schedule. The repo's weather
+  model alone beats it by 3.3%. The challenge the company cannot wave away:
+  their own forecast plus one free, independent model beats their forecast
+  alone.
+- **Independently audited, then tightened:** the division's verifier found the
+  known-load window used 1-2 h of D-1 data that publishes after the stated
+  cutoff. The window now ends at the strictly-safe D-1 07:00 row and every
+  number on this page is post-fix. The blend's win survived the fix
+  (11.8% -> 10.5%); the weather model's solo win shrank (6.0% -> 3.3%); the
+  calendar+history model alone sits slightly behind the operator — the free
+  weather forecast and the combination are what win.
 - The weather input is **free**: NOAA GFS day-ahead forecasts as issued
   (Open-Meteo previous-runs archive, tokenless, no API key), proven to be real
   forecasts (MAE 0.90 C vs observed, corr 0.9908) — never re-labelled actuals.
 - **The spending answer (oracle bound):** perfect weather foresight reaches
-  EUR 4.48/MWh — indistinguishable from the free forecast (EUR 4.49). Better
-  weather *input* buys nothing further here; the free forecast already carries
-  nearly all extractable temperature signal. Do not buy vendor weather for
-  this decision.
+  EUR 4.59/MWh — within 0.7% of the free forecast (EUR 4.62). Better
+  weather *input* buys almost nothing further here; the free forecast already
+  carries nearly all extractable temperature signal. Do not buy vendor weather
+  for this decision.
 - **The honest residual:** in the single most expensive ISO week of the test
   window (Jan 2026, mean price EUR 179.94/MWh) the operator still wins —
-  EUR 134.7 m vs the blend's EUR 138.3 m (naive: EUR 317.6 m). Year-round the
+  EUR 134.7 m vs the blend's EUR 146.4 m (naive: EUR 317.6 m). Year-round the
   blend wins; that worst-week residual is *not* temperature (the oracle
   proves it) and is attributed, as labelled inference, to the operator's
   ensembles, regional detail and human post-processing.
@@ -198,9 +208,13 @@ byte-identically.
 - **Data-quality gate**: dbt tests stop the pipeline before the model trains on
   bad data.
 - **Leakage prevention**: chronological splits only; every feature — including
-  the weather — obeys the day-ahead publication cutoff (the forecast enters as
+  the weather — obeys the measured-safe day-ahead cutoff (the known-load
+  window ends at the D-1 07:00 row, public ~09:10 at SMARD's measured
+  <=1.1 h delay, strictly before the ~12:00 issuance; the forecast enters as
   issued the day before, never as same-day observations; observed temperature
-  appears only as what was knowable by D-1 10:00, or as the labelled oracle).
+  appears only as what that same window knew, or as the labelled oracle).
+  Independently audited by the division's verifier; a cutoff defect it found
+  was fixed and every reported number regenerated post-fix.
 - **Model discipline**: the model class and the blend weight are chosen on a
   validation window that the reported test window never touches; nothing is
   selected on the numbers it is judged on.
@@ -213,13 +227,14 @@ byte-identically.
 
 **Known limits (the honest list)**
 - The blend beats the operator's published forecast year-round, but NOT in the
-  single most expensive week of the test window (EUR 138.3 m vs EUR 134.7 m);
+  single most expensive week of the test window (EUR 146.4 m vs EUR 134.7 m);
   the oracle bound shows that residual is not temperature — the remaining edge
   is attributed to the operator's ensembles / regional detail / human
   post-processing, as inference, not measurement.
 - The GFS previous-runs archive starts Oct 2022 (measured; DWD ICON and ECMWF
   previous-runs reach only Jan 2024 — candidates probed and recorded). The
-  weather model therefore trains on ~3 years while the baseline trains on 10:
+  weather model therefore trains on ~3.2 years (Oct 2022 to the test-window
+  start) while the baseline trains on 10:
   a stated handicap that makes any win conservative. The archive also has a
   445-hour gap at the start of 2024 (Jan 1-19, values absent for all eight
   cities); weather-variant rows for that origin cover 8,339 of 8,784 hours —
