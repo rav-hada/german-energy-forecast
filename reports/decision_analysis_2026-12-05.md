@@ -45,18 +45,18 @@ gradient boosting (1664).
 | Forecaster | MAE (MWh/h) | Error cost | Cost per MWh scheduled | Hours |
 |---|---:|---:|---:|---:|
 | Naive: same hour last week (floor, not a company method) | 2,858 | EUR 2,980,118,902 | EUR 6.3408 | 8759 |
-| SMARD published day-ahead forecast (company reference) | 2,132 | EUR 2,245,859,346 | EUR 4.7785 | 8759 |
+| Grid operators' published forecast (SMARD 411, company reference) | 2,132 | EUR 2,245,859,346 | EUR 4.7785 | 8759 |
 | Repo model, calendar+history (previously shipped) | 2,258 | EUR 2,247,660,001 | EUR 4.7824 | 8759 |
 | Repo model + day-ahead weather | 1,904 | EUR 2,111,112,625 | EUR 4.4918 | 8759 |
 | Blend: repo weather model + SMARD (w* fit on validation) | 1,814 | EUR 1,979,845,115 | EUR 4.2125 | 8759 |
 | ORACLE: weather model with perfect weather (upper bound, not deployable) | 1,926 | EUR 2,106,405,180 | EUR 4.4818 | 8759 |
 
 **Comparator reading (claims sized to what the data shows):**
-- The **repo weather model** beats SMARD's own published forecast on cost per MWh scheduled:
+- The **repo weather model** beats the grid operators' own published forecast on cost per MWh scheduled:
   EUR 4.4918 vs EUR 4.7785 (6.0% lower),
   EUR 134,746,721 lower settlement cost over the test year
   on a national-scale schedule.
-- The **blend** beats SMARD's own published forecast on cost per MWh scheduled:
+- The **blend** beats the grid operators' own published forecast on cost per MWh scheduled:
   EUR 4.2125 vs EUR 4.7785 (11.8% lower),
   EUR 266,014,231 lower settlement cost over the test year
   on a national-scale schedule.
@@ -77,7 +77,7 @@ Week starting 2026-01-05: mean day-ahead price EUR 179.94/MWh.
 | Forecaster | Settlement cost that week |
 |---|---:|
 | Naive | EUR 317,631,396 |
-| SMARD published forecast | EUR 134,747,868 |
+| Grid operators' published forecast | EUR 134,747,868 |
 | Repo model + weather | EUR 142,276,152 |
 | Blend | EUR 138,254,483 |
 

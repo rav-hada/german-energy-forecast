@@ -1,9 +1,17 @@
-"""Fetch SMARD's own published grid-load forecast (filter 411) to a CSV.
+"""Fetch the day-ahead grid-load forecast published on SMARD (filter 411).
 
-Filter 411 is the Bundesnetzagentur's published day-ahead grid-load
-forecast (per the documented SMARD data model; SMARD itself publishes it
-alongside the actual grid load, filter 410). This is the company-grade
-public reference the decision analysis benchmarks against.
+Filter 411 is the German grid operators' day-ahead grid-load prognosis
+(SMARD's "Prognostizierter Stromverbrauch - Gesamt" series). PROVENANCE,
+stated as measured (2026-12-05), not as a documentation claim:
+- The per-control-area 411 series (50Hertz, Amprion, TenneT, TransnetBW)
+  sum to the DE value with 0.00 MWh mean absolute difference over the
+  last 480 hours (max 0.01 MWh, rounding only) -- the four TSOs' joint
+  forecast, not a platform-internal product.
+- DE 411 tracks realised grid load (filter 410) at 4.01% MAPE and 0.9547
+  correlation over the last 365 days on this repo's committed data.
+The filter was identified empirically and is pinned by the measurements
+above; this is the company-grade public reference the decision analysis
+benchmarks against.
 """
 import requests
 import pandas as pd

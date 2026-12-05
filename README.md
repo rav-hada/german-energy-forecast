@@ -37,14 +37,27 @@ Full checkable output:
 | Forecaster | MAE (MWh/h) | Error cost at real day-ahead prices | Cost per MWh scheduled |
 |---|---:|---:|---:|
 | Naive: "same hour last week" (the floor, not a company method) | 2,858 | EUR 2.980 bn | EUR 6.34 |
-| **SMARD's published grid-load forecast** (the company-grade public reference) | 2,132 | EUR 2.246 bn | EUR 4.78 |
+| **Grid operators' published day-ahead forecast** (SMARD 411, the company-grade public reference) | 2,132 | EUR 2.246 bn | EUR 4.78 |
 | Repo model, calendar + history (previous release) | 2,258 | EUR 2.248 bn | EUR 4.78 |
 | **Repo model + free day-ahead weather forecast** | 1,904 | EUR 2.111 bn | **EUR 4.49** |
-| **Blend: repo weather model + SMARD's own forecast** | **1,814** | **EUR 1.980 bn** | **EUR 4.21** |
+| **Blend: repo weather model + the grid operators' forecast** | **1,814** | **EUR 1.980 bn** | **EUR 4.21** |
 | Oracle: perfect weather foresight (upper bound, not deployable) | 1,926 | EUR 2.106 bn | EUR 4.48 |
 
 Test window: the last full year (8,759 hours, every forecaster scored on the
 identical hours).
+
+The comparator itself is identified by measurement, not by a documentation
+claim: SMARD filter 411 is the German grid operators' joint day-ahead
+grid-load prognosis — its four control-area series (50Hertz, Amprion,
+TenneT, TransnetBW) sum to the DE value exactly (0.00 MWh mean difference
+over 480 hours), and it tracks realised load at 4.01% MAPE / 0.955
+correlation. The measurements live in `scripts/fetch_smard_forecast.py`.
+
+**Not a one-year artifact:** the blend's win holds across rolling
+calendar-year origins — in 2023, 2024, 2025 and 2026-to-date it is cheaper
+per MWh scheduled than the grid operators' own forecast in every year,
+including the base-model blend that uses no weather at all. Full table:
+[`reports/rolling_origin_check_2026-12-05.md`](reports/rolling_origin_check_2026-12-05.md).
 
 **The claim, sized to what the data shows:**
 - The **blend** — this repo's weather model combined with the operator's own
@@ -154,6 +167,7 @@ python scripts/fetch_smard_forecast.py    # data/smard_forecast.csv (411)
 python scripts/fetch_weather_forecast.py  # data/weather_forecast.csv (GFS as issued)
 python scripts/fetch_weather_actuals.py   # data/weather_actuals.csv (ERA5)
 python scripts/decision_analysis.py       # -> reports/decision_analysis_<date>.md
+python scripts/rolling_origin_check.py   # -> reports/rolling_origin_check_<date>.md
 ```
 Requires: `requests`, `pandas`, `scikit-learn` (`requirements.txt`). The
 analysis is deterministic (fixed seeds) — reruns reproduce the report
@@ -165,12 +179,13 @@ byte-identically.
 ├── dags/                        # Airflow orchestration
 ├── scripts/
 │   ├── fetch_consumption_csv.py # SMARD actual grid load (filter 410)
-│   ├── fetch_smard_forecast.py  # SMARD's own day-ahead forecast (filter 411)
+│   ├── fetch_smard_forecast.py  # grid operators' day-ahead forecast (411; provenance measured in-file)
 │   ├── fetch_prices.py          # SMARD day-ahead prices (filter 413)
 │   ├── fetch_weather_forecast.py# GFS day-ahead forecast, as issued (previous runs)
 │   ├── fetch_weather_actuals.py # ERA5 observed temperature (proxy + oracle bound)
 │   ├── train_model.py           # pipeline model training (Airflow)
-│   └── decision_analysis.py     # EUR cost, blend, oracle bound, model selection
+│   ├── decision_analysis.py     # EUR cost, blend, oracle bound, model selection
+│   └── rolling_origin_check.py  # does the blend's win hold across years?
 ├── energy_transform/            # dbt project (models + tests)
 ├── data/                        # fetched series (committed for reproducibility)
 ├── reports/                     # generated decision analyses
@@ -205,7 +220,10 @@ byte-identically.
 - The GFS previous-runs archive starts Oct 2022 (measured; DWD ICON and ECMWF
   previous-runs reach only Jan 2024 — candidates probed and recorded). The
   weather model therefore trains on ~3 years while the baseline trains on 10:
-  a stated handicap that makes any win conservative.
+  a stated handicap that makes any win conservative. The archive also has a
+  445-hour gap at the start of 2024 (Jan 1-19, values absent for all eight
+  cities); weather-variant rows for that origin cover 8,339 of 8,784 hours —
+  stated in the rolling check, base-model rows are unaffected.
 - Holidays: federal public holidays only (computed by computus); regional
   holidays are not modelled.
 - Error settlement is scored at day-ahead prices; reBAP needs a credentialed

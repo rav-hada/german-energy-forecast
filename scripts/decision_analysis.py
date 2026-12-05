@@ -14,8 +14,11 @@ WHAT THIS SCRIPT DOES
 --------------------
 1. Loads real series and joins them on the hour (Europe/Berlin clock):
    - SMARD national grid load (filter 410), SMARD day-ahead price
-     (filter 413), the Bundesnetzagentur's own published day-ahead
-     grid-load forecast (filter 411, the company-grade public reference)
+     (filter 413), and the grid operators' day-ahead grid-load
+     prognosis published on SMARD (filter 411, the company-grade public
+     reference -- empirically identified and verified, see
+     scripts/fetch_smard_forecast.py: its control-area series sum to
+     the DE value and it tracks realised load at ~4% MAPE)
    - the day-ahead weather forecast AS ISSUED (GFS, Open-Meteo
      previous-runs archive, 24-47h lead -- what a supplier without a
      weather-vendor contract can pull for free; see
@@ -309,7 +312,7 @@ def run():
 
     rows = [
         main_table_row("Naive: same hour last week (floor, not a company method)", ev, "naive_forecast", scheduled),
-        main_table_row("SMARD published day-ahead forecast (company reference)", ev, "forecast_mwh", scheduled),
+        main_table_row("Grid operators' published forecast (SMARD 411, company reference)", ev, "forecast_mwh", scheduled),
         main_table_row("Repo model, calendar+history (previously shipped)", ev, "rf_forecast", scheduled),
         main_table_row("Repo model + day-ahead weather", ev, "wx_forecast", scheduled),
         main_table_row("Blend: repo weather model + SMARD (w* fit on validation)", ev, "blend_forecast", scheduled),
@@ -405,12 +408,12 @@ def run():
     for label, r, ref in (("repo weather model", wx_row, smard_row), ("blend", blend_row, smard_row)):
         gap = (ref["per_mwh"] - r["per_mwh"]) / ref["per_mwh"]
         if r["per_mwh"] < ref["per_mwh"]:
-            a(f"- The **{label}** beats SMARD's own published forecast on cost per MWh scheduled:")
+            a(f"- The **{label}** beats the grid operators' own published forecast on cost per MWh scheduled:")
             a(f"  EUR {r['per_mwh']:.4f} vs EUR {ref['per_mwh']:.4f} ({gap:.1%} lower),")
             a(f"  EUR {ref['cost'] - r['cost']:,.0f} lower settlement cost over the test year")
             a(f"  on a national-scale schedule.")
         else:
-            a(f"- The {label} does NOT beat SMARD's published forecast on this window")
+            a(f"- The {label} does NOT beat the grid operators' published forecast on this window")
             a(f"  (EUR {r['per_mwh']:.4f} vs EUR {ref['per_mwh']:.4f}); the claim stays at parity,")
             a(f"  zero license cost, fully reproducible.")
     a(f"- The pre-weather model (EUR {base_row['per_mwh']:.4f}) matches the shipped baseline;")
@@ -430,7 +433,7 @@ def run():
     a("| Forecaster | Settlement cost that week |")
     a("|---|---:|")
     a(f"| Naive | EUR {worst.naive_cost:,.0f} |")
-    a(f"| SMARD published forecast | EUR {worst.smard_cost:,.0f} |")
+    a(f"| Grid operators' published forecast | EUR {worst.smard_cost:,.0f} |")
     a(f"| Repo model + weather | EUR {worst.wx_cost:,.0f} |")
     a(f"| Blend | EUR {worst.blend_cost:,.0f} |")
     a("")
