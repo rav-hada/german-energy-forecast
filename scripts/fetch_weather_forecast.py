@@ -82,7 +82,7 @@ def fetch_city(name, lat, lon):
 
 
 def fetch_weather_forecast():
-    print("--- Fetching day-ahead weather forecasts (DWD ICON via Open-Meteo previous runs) ---")
+    print("--- Fetching day-ahead weather forecasts (NOAA GFS via Open-Meteo previous runs) ---")
     merged = None
     for name, lat, lon, _pop in CITIES:
         city = fetch_city(name, lat, lon)

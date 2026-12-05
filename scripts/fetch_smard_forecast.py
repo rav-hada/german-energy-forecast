@@ -10,8 +10,9 @@ stated as measured (2026-12-05), not as a documentation claim:
 - DE 411 tracks realised grid load (filter 410) at 4.01% MAPE and 0.9547
   correlation over the last 365 days on this repo's committed data.
 The filter was identified empirically and is pinned by the measurements
-above; this is the company-grade public reference the decision analysis
-benchmarks against.
+above, which are reproduced from scratch by
+scripts/verify_smard_411_provenance.py (tokenless); this is the
+company-grade public reference the decision analysis benchmarks against.
 """
 import requests
 import pandas as pd

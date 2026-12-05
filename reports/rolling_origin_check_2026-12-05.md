@@ -34,7 +34,12 @@ fit out of sample on the 90 days before each origin and frozen.
 Stated limits: 2023 has no weather variant (the free GFS previous-runs
 archive starts 2022-10 — under a year of training); 2026 is the year to
 date; per-year denominators differ (each year's base-model scheduled
-volume), so compare within a year, not across.
+volume), so compare within a year, not across. The GFS previous-runs
+archive has a 445-hour gap at the start of 2024 (Jan 1-19, values absent
+for all eight cities): weather-variant rows for that origin cover 8,339
+of 8,784 hours against the full-year denominator, so that origin's
+weather-variant improvement is somewhat overstated — the base-blend
+rows (the 4/4 claim) are like-for-like and unaffected.
 
 Reading (the claim is sized to what this shows):
 - Blend: base model + operators' forecast: cheaper per MWh scheduled than the operators' forecast in 4/4 origin years.

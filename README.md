@@ -53,7 +53,8 @@ claim: SMARD filter 411 is the German grid operators' joint day-ahead
 grid-load prognosis — its four control-area series (50Hertz, Amprion,
 TenneT, TransnetBW) sum to the DE value exactly (0.00 MWh mean difference
 over 480 hours), and it tracks realised load at 4.01% MAPE / 0.955
-correlation. The measurements live in `scripts/fetch_smard_forecast.py`.
+correlation. The measurements are stated in `scripts/fetch_smard_forecast.py`
+and reproduced from scratch by `scripts/verify_smard_411_provenance.py`.
 
 **Not a one-year artifact:** the blend's win holds across rolling
 calendar-year origins — in 2023, 2024, 2025 and 2026-to-date it is cheaper
@@ -190,6 +191,7 @@ byte-identically.
 ├── scripts/
 │   ├── fetch_consumption_csv.py # SMARD actual grid load (filter 410)
 │   ├── fetch_smard_forecast.py  # grid operators' day-ahead forecast (411; provenance measured in-file)
+│   ├── verify_smard_411_provenance.py # reproduces the 411 measurements from scratch
 │   ├── fetch_prices.py          # SMARD day-ahead prices (filter 413)
 │   ├── fetch_weather_forecast.py# GFS day-ahead forecast, as issued (previous runs)
 │   ├── fetch_weather_actuals.py # ERA5 observed temperature (proxy + oracle bound)

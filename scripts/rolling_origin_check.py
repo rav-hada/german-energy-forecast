@@ -145,7 +145,12 @@ def main():
     a("Stated limits: 2023 has no weather variant (the free GFS previous-runs")
     a("archive starts 2022-10 — under a year of training); 2026 is the year to")
     a("date; per-year denominators differ (each year's base-model scheduled")
-    a("volume), so compare within a year, not across.")
+    a("volume), so compare within a year, not across. The GFS previous-runs")
+    a("archive has a 445-hour gap at the start of 2024 (Jan 1-19, values absent")
+    a("for all eight cities): weather-variant rows for that origin cover 8,339")
+    a("of 8,784 hours against the full-year denominator, so that origin's")
+    a("weather-variant improvement is somewhat overstated — the base-blend")
+    a("rows (the 4/4 claim) are like-for-like and unaffected.")
     a("")
     a("Reading (the claim is sized to what this shows):")
     for blend_label in ("Blend: base model + operators' forecast", "Blend: weather model + operators' forecast"):
