@@ -36,3 +36,5 @@ Thumbs.db
 *.pkl
 data/models/
 energy_model.pkl
+# dbt anonymous-usage-tracking id (created locally by dbt runs)
+energy_transform/.user.yml

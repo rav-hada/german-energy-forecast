@@ -1,0 +1,17 @@
+# dbt profile for the docker-compose stack (the postgres service defined in
+# docker-compose.yaml). The DAG runs dbt with --profiles-dir . inside the
+# mounted energy_transform directory, so the project carries its own profile
+# and nothing has to exist outside the repo. Credentials are the stack's
+# local-dev defaults (see docker-compose.yaml), not secrets.
+energy_transform:
+  target: postgres
+  outputs:
+    postgres:
+      type: postgres
+      host: postgres
+      port: 5432
+      user: airflow
+      password: airflow
+      dbname: airflow
+      schema: public
+      threads: 4

@@ -26,11 +26,12 @@ with DAG('german_energy_pipeline',
     )
 
     # Task 3: Clean & Test Data (dbt)
-    # This runs the SQL model we built AND the tests.
-    # If the "not_null" test fails, the pipeline stops here.
+    # Runs the SQL model and its tests against the repo's own profile
+    # (energy_transform/profiles.yml, mounted into the container).
+    # If a test fails, the pipeline stops here.
     t3_dbt_transform = BashOperator(
         task_id='dbt_transform',
-        bash_command='cd /opt/airflow/energy_transform && dbt run && dbt test'
+        bash_command='cd /opt/airflow/energy_transform && dbt run --profiles-dir . && dbt test --profiles-dir .'
     )
 
     # Task 4: Train Model (Python <- Postgres)
