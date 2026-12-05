@@ -78,6 +78,11 @@ gradient boosting (1755).
 - Versus the naive floor: the blend saves EUR 1,279,797,337
   over the test year on one national-scale schedule (a real supplier's portfolio is
   a fraction — the per-MWh-scheduled figure is the transferable number).
+- On signed cash (context only) the ranking REVERSES: the grid operators' forecast
+  ranks ahead of every row including the blend (EUR 1.65
+  vs EUR 1.75/MWh scheduled) — it over-forecasts on
+  average, which that measure favours; a balancing group pays the spread either way,
+  which is exactly why volume at risk, not signed cash, is the ranking metric.
 - Scoring caveat (unchanged): SMARD's forecast is scored with the values SMARD
   publishes now, without its original publication time; late corrections to
   actuals are included. The comparison is an estimate, not a measured advantage.
@@ -92,12 +97,14 @@ Week starting 2026-01-05: mean day-ahead price EUR 179.94/MWh.
 | Grid operators' published forecast | EUR 138,389,963 |
 | Repo model + weather | EUR 161,969,548 |
 | Blend | EUR 150,934,722 |
+| Oracle: perfect weather foresight (not deployable) | EUR 159,295,899 |
 
 Honest reading: over the full year the blend is 10.8%
 cheaper per MWh scheduled than the operator's own forecast; in the single most
 expensive week the operator still holds the edge (EUR 138,389,963 vs
-blend EUR 150,934,722). Year-round the blend wins; the worst week is
-where the operator's remaining, non-temperature information still pays.
+blend EUR 150,934,722). Even the oracle with perfect weather loses this
+week (EUR 159,295,899) — printed proof that the worst-week residual is not
+temperature; it is the operator's remaining, non-temperature information.
 
 ## Oracle bound (labelled, not deployable)
 

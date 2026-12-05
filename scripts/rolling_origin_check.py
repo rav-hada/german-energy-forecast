@@ -106,25 +106,35 @@ def main():
             wx_test["wx_blend"] = w_wx * wx_test.gbm + (1 - w_wx) * wx_test.forecast_mwh
 
         denom = test.rf.sum()
+        tso_mae, tso_per, tso_h = score(test, "forecast_mwh", denom)
+        # like-for-like for weather rows: score them (and their operator
+        # reference) on the SAME covered hours, with the matched denominator
+        # (the base model's schedule over exactly those hours)
+        ref_wx_mae = ref_wx_per = denom_wx = None
+        if wx_test is not None:
+            denom_wx = test.loc[test.timestamp.isin(wx_test.timestamp), "rf"].sum()
+            ref_wx_mae, ref_wx_per, ref_wx_h = score(wx_test, "forecast_mwh", denom_wx)
         rows = [
-            ("Naive (floor)", test, "naive"),
-            ("Grid operators' forecast (SMARD 411)", test, "forecast_mwh"),
-            ("Repo base model (calendar+history)", test, "rf"),
-            ("Blend: base model + operators' forecast", test, "base_blend"),
+            ("Naive (floor)", test, "naive", denom, tso_mae, tso_per),
+            ("Grid operators' forecast (SMARD 411)", test, "forecast_mwh", denom, tso_mae, tso_per),
+            ("Repo base model (calendar+history)", test, "rf", denom, tso_mae, tso_per),
+            ("Blend: base model + operators' forecast", test, "base_blend", denom, tso_mae, tso_per),
         ]
         if wx_test is not None:
             rows += [
-                ("Repo weather model", wx_test, "gbm"),
-                ("Blend: weather model + operators' forecast", wx_test, "wx_blend"),
+                ("Repo weather model", wx_test, "gbm", denom_wx, ref_wx_mae, ref_wx_per),
+                ("Blend: weather model + operators' forecast", wx_test, "wx_blend", denom_wx, ref_wx_mae, ref_wx_per),
             ]
         print(f"--- origin {year} (w* base {w_base:.2f}, w* weather {w_wx if w_wx is None else round(w_wx, 2)})")
-        for label, frame, col in rows:
-            mae, per_mwh, hours = score(frame, col, denom)
-            out_rows.append({"year": year, "forecaster": label, "mae": mae, "per_mwh": per_mwh, "hours": hours})
+        for label, frame, col, d, r_mae, r_per in rows:
+            mae, per_mwh, hours = score(frame, col, d)
+            out_rows.append({
+                "year": year, "forecaster": label, "mae": mae, "per_mwh": per_mwh,
+                "hours": hours, "ref_mae": r_mae, "ref_per_mwh": r_per,
+            })
             print(f"  {label:48s} MAE {mae:7,.0f}  EUR/MWh {per_mwh:.4f}  ({hours} h)")
 
     res = pd.DataFrame(out_rows)
-    tso = res[res.forecaster.str.startswith("Grid operators'")].set_index("year")
 
     lines = []
     a = lines.append
@@ -136,33 +146,36 @@ def main():
     a("artifact? Same features, same day-ahead cutoff, same seeds, blend weight")
     a("fit out of sample on the 90 days before each origin and frozen.")
     a("")
-    a("| Origin | Forecaster | MAE (MWh/h) | Cost per MWh scheduled | Improvement vs operators' forecast (+ = better) | Hours |")
+    a("Metric: volume at risk = |schedule error| x |day-ahead price| — negative")
+    a("prices must not reward an error (7.8% of the main window's hours are")
+    a("negative); signed cash is reported in the main report as context only.")
+    a("")
+    a("| Origin | Forecaster | MAE (MWh/h) | Volume at risk per MWh scheduled | Improvement vs the operator's forecast on the SAME hours (+ = better) | Hours |")
     a("|---|---|---:|---:|---:|---:|")
     for row in out_rows:
-        ref = tso.loc[row["year"]]
-        mae_gap = (ref.mae - row["mae"]) / ref.mae
-        cost_gap = (ref.per_mwh - row["per_mwh"]) / ref.per_mwh
-        tag = "—" if row["forecaster"].startswith("Grid operators'") else f"MAE {mae_gap:+.1%} / cost {cost_gap:+.1%}"
+        if row["forecaster"].startswith("Grid operators'"):
+            tag = "—"
+        else:
+            mae_gap = (row["ref_mae"] - row["mae"]) / row["ref_mae"]
+            cost_gap = (row["ref_per_mwh"] - row["per_mwh"]) / row["ref_per_mwh"]
+            tag = f"MAE {mae_gap:+.1%} / risk {cost_gap:+.1%}"
         a(f"| {row['year']} | {row['forecaster']} | {row['mae']:,.0f} | EUR {row['per_mwh']:.4f} | {tag} | {row['hours']} |")
     a("")
     a("Stated limits: 2023 has no weather variant (the free GFS previous-runs")
     a("archive starts 2022-10 — under a year of training); 2026 is the year to")
     a("date; per-year denominators differ (each year's base-model scheduled")
-    a("volume), so compare within a year, not across. The GFS previous-runs")
-    a("archive has a 445-hour gap at the start of 2024 (Jan 1-19, values absent")
-    a("for all eight cities): weather-variant rows for that origin cover 8,339")
-    a("of 8,784 hours against the full-year denominator, so that origin's")
-    a("weather-variant improvement is somewhat overstated — the base-blend")
-    a("rows (the 4/4 claim) are like-for-like and unaffected.")
+    a("volume), so compare within a year, not across. Weather-variant rows are")
+    a("scored like-for-like: against the operator's forecast on the SAME covered")
+    a("hours with the matched denominator. The GFS archive gap (Jan 1-19 2024,")
+    a("445 h, all eight cities) leaves that origin's weather rows 8,339 of")
+    a("8,784 hours — the comparison is exact on those hours.")
     a("")
     a("Reading (the claim is sized to what this shows):")
     for blend_label in ("Blend: base model + operators' forecast", "Blend: weather model + operators' forecast"):
         sub = res[res.forecaster == blend_label]
         if len(sub):
-            wins = sum(
-                1 for _, r in sub.iterrows() if r.per_mwh < tso.loc[r.year].per_mwh
-            )
-            a(f"- {blend_label}: cheaper per MWh scheduled than the operators' forecast in {wins}/{len(sub)} origin years.")
+            wins = sum(1 for _, r in sub.iterrows() if r.per_mwh < r.ref_per_mwh)
+            a(f"- {blend_label}: less volume at risk per MWh scheduled than the operators' forecast (on the same hours) in {wins}/{len(sub)} origin years.")
     a("- The per-year direction, not any single year, is the robustness claim;")
     a("  the flagship numbers remain those of the last-365-day window in")
     a("  reports/decision_analysis_" + date.today().isoformat() + ".md.")

@@ -5,8 +5,8 @@ Filter 411 is the German grid operators' day-ahead grid-load prognosis
 stated as measured (2026-12-05), not as a documentation claim:
 - The per-control-area 411 series (50Hertz, Amprion, TenneT, TransnetBW)
   sum to the DE value with 0.00 MWh mean absolute difference over the
-  last 480 hours (max 0.01 MWh, rounding only) -- the four TSOs' joint
-  forecast, not a platform-internal product.
+  overlapping control-area window (max 0.01 MWh, rounding only) -- the four
+  TSOs' joint forecast, not a platform-internal product.
 - DE 411 tracks realised grid load (filter 410) at 4.01% MAPE and 0.9547
   correlation over the last 365 days on this repo's committed data.
 The filter was identified empirically and is pinned by the measurements

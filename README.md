@@ -52,8 +52,8 @@ The comparator itself is identified by measurement, not by a documentation
 claim: SMARD filter 411 is the German grid operators' joint day-ahead
 grid-load prognosis — its four control-area series (50Hertz, Amprion,
 TenneT, TransnetBW) sum to the DE value exactly (0.00 MWh mean difference
-over 480 hours), and it tracks realised load at 4.01% MAPE / 0.955
-correlation. The measurements are stated in `scripts/fetch_smard_forecast.py`
+over the overlapping control-area window), and it tracks realised load at
+4.01% MAPE / 0.955 correlation. The measurements are stated in `scripts/fetch_smard_forecast.py`
 and reproduced from scratch by `scripts/verify_smard_411_provenance.py`.
 
 **The metric — volume at risk:** errors settle as exposure,
@@ -63,7 +63,11 @@ long or short. 7.8% of test hours carry negative prices, so a raw
 understates the cost of being wrong by ~11% on this window; the earlier
 version of this README used it (found by an independent cross-check,
 verified on the repo's own data, fixed — every number below is post-fix).
-Signed cash (`error x price`) is context only and lives in the report.
+Signed cash (`error x price`) is context only and lives in the report — on it
+the ranking would REVERSE: the operators' forecast (EUR 1.65/MWh) ranks ahead
+of the blend (EUR 1.75) because it over-forecasts on average, which that
+measure favours; a balancing group pays the spread either way, which is
+exactly why volume at risk is the ranking metric.
 
 **Not a one-year artifact:** the blend's win holds across rolling
 calendar-year origins — in 2023, 2024, 2025 and 2026-to-date it carries
