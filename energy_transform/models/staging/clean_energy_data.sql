@@ -6,7 +6,11 @@ with raw_data as (
 )
 
 select
-    -- Convert string timestamp to actual timestamp object
+    -- Convert string timestamp to actual timestamp object.
+    -- DST edge note: fetch_energy_data.py writes naive UTC timestamps, so ::timestamp
+    -- preserves all hours. Passing tz-aware Europe/Berlin timestamps into this naive
+    -- cast would collapse the repeated 02:00 fall-back hour into a duplicate and fail
+    -- the schema.yml unique test loudly.
     timestamp::timestamp as timestamp,
     
     -- Ensure consumption is a float

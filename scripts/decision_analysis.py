@@ -495,9 +495,9 @@ def run():
     a(f"{oracle_row['hours']} covered test hours — indistinguishable from the deployable")
     a(f"model (EUR {wx_row['per_mwh']:.4f}). The finding the oracle buys: with this feature")
     a("set, better weather INPUT buys essentially nothing further. The free day-ahead")
-    a("forecast already carries nearly all extractable temperature signal, so the")
-    a("operator's worst-week edge must live in what is NOT temperature — ensembles,")
-    a("regional detail, human post-processing — stated as inference, not measurement.")
+    a("forecast already carries nearly all extractable temperature signal; better")
+    a("temperature input alone does not close the operator's worst-week edge — we")
+    a("infer the gap lives in ensembles, regional detail, or human post-processing.")
     if importances:
         a("")
         a("Top features of the chosen model: " + ", ".join(f"{f} ({v:.0%})" for f, v in importances) + ".")

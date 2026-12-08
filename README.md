@@ -196,8 +196,9 @@ python scripts/fetch_weather_forecast.py  # data/weather_forecast.csv (GFS as is
 python scripts/fetch_weather_actuals.py   # data/weather_actuals.csv (ERA5)
 python scripts/decision_analysis.py       # -> reports/decision_analysis_<date>.md
 python scripts/rolling_origin_check.py   # -> reports/rolling_origin_check_<date>.md
+pytest                                    # settlement, cutoff-leakage, DST & README-pin tests
 ```
-Requires: `requests`, `pandas`, `scikit-learn` (`requirements.txt`). The
+Requires: `requests`, `pandas`, `scikit-learn`, `pytest` (`requirements.txt`). The
 analysis is deterministic (fixed seeds) — reruns reproduce the report
 byte-identically.
 
@@ -247,9 +248,9 @@ byte-identically.
 **Known limits (the honest list)**
 - The blend beats the operator's published forecast year-round, but NOT in the
   single most expensive week of the test window (EUR 150.9 m vs EUR 138.4 m);
-  the oracle bound shows that residual is not temperature — the remaining edge
-  is attributed to the operator's ensembles / regional detail / human
-  post-processing, as inference, not measurement.
+  the oracle bound shows that better temperature input alone does not close
+  that residual — the remaining edge is attributed to the operator's ensembles /
+  regional detail / human post-processing, as inference, not measurement.
 - The GFS previous-runs archive starts Oct 2022 (measured; DWD ICON and ECMWF
   previous-runs reach only Jan 2024 — candidates probed and recorded). The
   weather model therefore trains on ~3.2 years (Oct 2022 to the test-window
@@ -268,3 +269,10 @@ byte-identically.
 - A real 2-hour timestamp shift (UTC container clock vs the market's
   Europe/Berlin labels) was found in the original Docker ingestion and is
   fixed in the CSV fetchers; all series share one clock.
+- **DST edge in the dbt staging model:** `scripts/fetch_energy_data.py` writes
+  naive UTC timestamps into `energy_raw`, so `clean_energy_data.sql`
+  (`timestamp::timestamp`) preserves every hour cleanly. Feeding timezone-aware
+  local timestamps into that naive cast would collapse the repeated 02:00
+  autumn fall-back hour into a duplicate timestamp and fail the dbt `unique`
+  test loudly. The standalone analysis CSVs store explicit offsets and preserve
+  all 25 hours on DST fall-back days (verified in `tests/test_decision_analysis.py`).

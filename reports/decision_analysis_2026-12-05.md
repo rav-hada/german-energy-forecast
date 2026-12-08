@@ -113,9 +113,9 @@ With perfect weather foresight (ERA5 at target hours) the model reaches MAE
 8759 covered test hours — indistinguishable from the deployable
 model (EUR 5.0710). The finding the oracle buys: with this feature
 set, better weather INPUT buys essentially nothing further. The free day-ahead
-forecast already carries nearly all extractable temperature signal, so the
-operator's worst-week edge must live in what is NOT temperature — ensembles,
-regional detail, human post-processing — stated as inference, not measurement.
+forecast already carries nearly all extractable temperature signal; better
+temperature input alone does not close the operator's worst-week edge — we
+infer the gap lives in ensembles, regional detail, or human post-processing.
 
 ## Cost of being wrong — labelled assumption, not data
 
