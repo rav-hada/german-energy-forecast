@@ -1,6 +1,10 @@
+import importlib
+import os
 import re
 import sys
-from datetime import date
+import time
+import types
+from datetime import date, timezone
 from pathlib import Path
 
 import numpy as np
@@ -150,6 +154,67 @@ def test_committed_csv_preserves_25_hours_on_dst_fallback_day(rel_path):
     assert offsets == [1.0, 2.0]
 
 
+def test_fetch_energy_data_writes_25_distinct_naive_utc_hours_under_berlin_tz(monkeypatch):
+    """fetch_energy_data.py must emit 25 distinct naive UTC timestamps on a 25-hour DST
+    fall-back day even when the host machine's local timezone is Europe/Berlin."""
+    prev_tz = os.environ.get("TZ")
+    monkeypatch.setenv("TZ", "Europe/Berlin")
+    if hasattr(time, "tzset"):
+        time.tzset()
+
+    try:
+        berlin_day = pd.date_range("2026-10-25 00:00", "2026-10-25 23:00", freq="h", tz="Europe/Berlin")
+        assert len(berlin_day) == 25
+        series = [[int(ts.timestamp() * 1000), 50_000.0 + i] for i, ts in enumerate(berlin_day)]
+
+        class _FakeResp:
+            def __init__(self, payload):
+                self.status_code = 200
+                self._payload = payload
+
+            def json(self):
+                return self._payload
+
+        def _fake_get(url):
+            if "index_" in url:
+                return _FakeResp({"timestamps": [series[0][0]]})
+            return _FakeResp({"series": series})
+
+        captured = {}
+
+        def _fake_to_sql(self, name, con, if_exists, index):
+            captured["table"] = name
+            captured["df"] = self.copy()
+
+        monkeypatch.setitem(
+            sys.modules,
+            "sqlalchemy",
+            types.SimpleNamespace(create_engine=lambda conn_str: object()),
+        )
+        sys.modules.pop("fetch_energy_data", None)
+        fed = importlib.import_module("fetch_energy_data")
+        monkeypatch.setattr(fed.requests, "get", _fake_get)
+        monkeypatch.setattr(pd.DataFrame, "to_sql", _fake_to_sql)
+
+        fed.fetch_data()
+
+        df = captured["df"]
+        assert captured["table"] == "energy_raw"
+        assert len(df) == 25
+        assert df["timestamp"].nunique() == 25
+        expected_utc_naive = [ts.tz_convert(timezone.utc).tz_localize(None).to_pydatetime() for ts in berlin_day]
+        actual_ts = [ts.to_pydatetime() for ts in df["timestamp"]]
+        assert all(ts.tzinfo is None for ts in actual_ts)
+        assert actual_ts == expected_utc_naive
+    finally:
+        if prev_tz is None:
+            os.environ.pop("TZ", None)
+        else:
+            os.environ["TZ"] = prev_tz
+        if hasattr(time, "tzset"):
+            time.tzset()
+
+
 # ---------------------------------------------------------------------------
 # 4. Federal holiday computus check
 # ---------------------------------------------------------------------------
@@ -168,34 +233,93 @@ def test_federal_holidays_known_dates():
 # 5. README-vs-report headline figure pinning (anti-drift check)
 # ---------------------------------------------------------------------------
 
+def _strip_md(cell: str) -> str:
+    return cell.replace("**", "").strip()
+
+
+def _parse_markdown_table(text: str, header_prefix: str) -> list[list[str]]:
+    lines = text.splitlines()
+    start = next((i for i, line in enumerate(lines) if line.startswith(header_prefix)), None)
+    assert start is not None, f"Could not find table header starting with {header_prefix!r}"
+    rows = []
+    for line in lines[start + 2 :]:
+        if not line.startswith("|"):
+            break
+        rows.append([_strip_md(c) for c in line.strip("|").split("|")])
+    return rows
+
+
 def test_readme_headline_figures_match_committed_reports():
-    """Every key headline figure in README.md must match the committed decision and rolling reports."""
+    """Every README headline table row (MAE, total, per-MWh) and worst-week figure must
+    match the corresponding row in the committed decision and rolling reports."""
     readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
     report = (REPO_ROOT / "reports/decision_analysis_2026-12-05.md").read_text(encoding="utf-8")
     rolling = (REPO_ROOT / "reports/rolling_origin_check_2026-12-05.md").read_text(encoding="utf-8")
 
-    # Parse per-MWh volume-at-risk numbers from the main answer table in decision_analysis_2026-12-05.md
-    row_patterns = {
-        "Naive": r"\| Naive:.*?\| ([\d,]+) \| EUR ([\d,]+) \| EUR ([\d.]+) \|",
-        "SMARD": r"\| Grid operators' published forecast.*?\| ([\d,]+) \| EUR ([\d,]+) \| EUR ([\d.]+) \|",
-        "Base": r"\| Repo model, calendar\+history.*?\| ([\d,]+) \| EUR ([\d,]+) \| EUR ([\d.]+) \|",
-        "Weather": r"\| Repo model \+ day-ahead weather \| ([\d,]+) \| EUR ([\d,]+) \| EUR ([\d.]+) \|",
-        "Blend": r"\| Blend: repo weather model \+ SMARD.*?\| ([\d,]+) \| EUR ([\d,]+) \| EUR ([\d.]+) \|",
-        "Oracle": r"\| ORACLE: weather model with perfect weather.*?\| ([\d,]+) \| EUR ([\d,]+) \| EUR ([\d.]+) \|",
-    }
-    for name, pat in row_patterns.items():
-        m = re.search(pat, report)
-        assert m, f"Could not parse {name} row from committed report"
-        mae_str, cost_str, per_mwh_str = m.groups()
-        per_mwh_2dp = f"EUR {float(per_mwh_str):.2f}"
-        assert mae_str in readme, f"MAE {mae_str} for {name} missing from README.md"
-        assert per_mwh_2dp in readme, f"Per-MWh {per_mwh_2dp} for {name} missing from README.md"
+    # 1. Compare every row of the README answer table (MAE, Volume at risk, Per MWh) against the report
+    report_rows = _parse_markdown_table(report, "| Forecaster | MAE (MWh/h) | Volume at risk |")
+    readme_rows = _parse_markdown_table(readme, "| Forecaster | MAE (MWh/h) | Volume at risk |")
 
-    # Wording consistency check: the overly strong "must live in what is NOT temperature" claim stays retired
+    row_keys = [
+        ("Naive", "Naive:", "Naive:"),
+        ("SMARD", "Grid operators' published forecast", "Grid operators' published day-ahead forecast"),
+        ("Base", "Repo model, calendar+history", "Repo model, calendar + history"),
+        ("Weather", "Repo model + day-ahead weather", "Repo model + free day-ahead weather forecast"),
+        ("Blend", "Blend: repo weather model + SMARD", "Blend: repo weather model + the grid operators' forecast"),
+        ("Oracle", "ORACLE: weather model with perfect weather", "Oracle: perfect weather foresight"),
+    ]
+    assert len(report_rows) == len(row_keys)
+    assert len(readme_rows) == len(row_keys)
+
+    for label, rep_prefix, rd_prefix in row_keys:
+        rep_row = next((r for r in report_rows if r[0].startswith(rep_prefix)), None)
+        rd_row = next((r for r in readme_rows if r[0].startswith(rd_prefix)), None)
+        assert rep_row is not None, f"Missing {label} row in decision report table"
+        assert rd_row is not None, f"Missing {label} row in README table"
+
+        rep_mae, rep_cost, rep_per_mwh = rep_row[1], rep_row[2], rep_row[3]
+        cost_eur = int(rep_cost.replace("EUR", "").replace(",", "").strip())
+        per_mwh_val = float(rep_per_mwh.replace("EUR", "").strip())
+
+        expected_mae = rep_mae
+        expected_total_bn = f"EUR {cost_eur / 1e9:.3f} bn"
+        expected_per_mwh = f"EUR {per_mwh_val:.2f}"
+
+        assert rd_row[1] == expected_mae, f"{label} MAE mismatch: README={rd_row[1]} vs report={expected_mae}"
+        assert rd_row[2] == expected_total_bn, f"{label} total mismatch: README={rd_row[2]} vs report={expected_total_bn}"
+        assert rd_row[3] == expected_per_mwh, f"{label} per-MWh mismatch: README={rd_row[3]} vs report={expected_per_mwh}"
+
+    # 2. Compare worst-week figures (mean price, operator, blend, naive) in both README locations
+    price_m = re.search(r"mean day-ahead price (EUR [\d.]+/MWh)", report)
+    assert price_m, "Could not parse worst-week mean price from decision report"
+    expected_wk_price = price_m.group(1)
+
+    wk_rows = _parse_markdown_table(report, "| Forecaster | Volume at risk that week |")
+    wk_by_name = {r[0]: int(r[1].replace("EUR", "").replace(",", "").strip()) for r in wk_rows}
+    op_wk_key = "Grid operators' published forecast"
+    expected_wk_op = f"EUR {wk_by_name[op_wk_key] / 1e6:.1f} m"
+    expected_wk_blend = f"EUR {wk_by_name['Blend'] / 1e6:.1f} m"
+    expected_wk_naive = f"EUR {wk_by_name['Naive'] / 1e6:.1f} m"
+
+    residual_m = re.search(
+        r"mean day-ahead price (EUR [\d.]+/MWh)\)\s+the operator still\s+wins — (EUR [\d.]+ m) vs the blend's (EUR [\d.]+ m) \(naive: (EUR [\d.]+ m)\)",
+        readme,
+    )
+    assert residual_m, "Could not parse worst-week figures in README 'honest residual' bullet"
+    assert residual_m.groups() == (expected_wk_price, expected_wk_op, expected_wk_blend, expected_wk_naive)
+
+    limits_m = re.search(
+        r"single most expensive week of the test window \((EUR [\d.]+ m) vs (EUR [\d.]+ m)\)",
+        readme,
+    )
+    assert limits_m, "Could not parse worst-week figures in README 'Known limits' bullet"
+    assert limits_m.groups() == (expected_wk_blend, expected_wk_op)
+
+    # 3. Wording consistency check: the overly strong "must live in what is NOT temperature" claim stays retired
     assert "must live in what is NOT temperature" not in report
     assert "shows that residual is not temperature" not in readme
 
-    # Weather forecast proof and 445-hour 2024 GFS archive gap match reports
+    # 4. Weather forecast proof and 445-hour 2024 GFS archive gap match reports
     assert "0.90 C" in report and "0.90 C" in readme
     assert "0.9908" in report and "0.9908" in readme
     assert "445" in rolling and "445-hour" in readme

@@ -271,8 +271,9 @@ byte-identically.
   fixed in the CSV fetchers; all series share one clock.
 - **DST edge in the dbt staging model:** `scripts/fetch_energy_data.py` writes
   naive UTC timestamps into `energy_raw`, so `clean_energy_data.sql`
-  (`timestamp::timestamp`) preserves every hour cleanly. Feeding timezone-aware
-  local timestamps into that naive cast would collapse the repeated 02:00
-  autumn fall-back hour into a duplicate timestamp and fail the dbt `unique`
-  test loudly. The standalone analysis CSVs store explicit offsets and preserve
-  all 25 hours on DST fall-back days (verified in `tests/test_decision_analysis.py`).
+  (`timestamp::timestamp`) preserves every hour cleanly. Feeding local times
+  without a zone, or text with offsets, into that naive cast would collapse the
+  repeated 02:00 autumn fall-back hour into a duplicate timestamp and fail the
+  dbt `unique` test loudly. The standalone analysis CSVs store explicit offsets
+  and preserve all 25 hours on DST fall-back days (verified in
+  `tests/test_decision_analysis.py`).

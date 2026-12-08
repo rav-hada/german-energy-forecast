@@ -1,6 +1,6 @@
 import requests
 import pandas as pd
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy import create_engine
 import os
 
@@ -33,7 +33,7 @@ def fetch_data():
             for entry in data:
                 # entry is [timestamp_in_milliseconds, value]
                 all_data.append({
-                    'timestamp': datetime.fromtimestamp(entry[0]/1000),
+                    'timestamp': datetime.fromtimestamp(entry[0]/1000, tz=timezone.utc).replace(tzinfo=None),
                     'consumption_mwh': entry[1]
                 })
 
