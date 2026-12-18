@@ -26,18 +26,19 @@ def train():
     # 2. Feature Engineering
     df['timestamp'] = pd.to_datetime(df['timestamp'])
     
-    # Lag Features: "What was the consumption 24 hours ago?"
-    df['consumption_lag_24h'] = df['consumption_mwh'].shift(24)
+    # Same hour one week earlier: always published when the forecast is issued at noon
+    # the day before. Yesterday's afternoon hours would not be.
+    df['consumption_lag_7d'] = df['consumption_mwh'].shift(168)
     
     # Time Features
     df['hour'] = df['timestamp'].dt.hour
     df['day_of_week'] = df['timestamp'].dt.dayofweek
     
-    # Drop the first 24 rows (because they have no 'previous 24h' data)
+    # Drop the first week, which has no earlier value
     df = df.dropna()
     
     # 3. Split Data
-    features = ['consumption_lag_24h', 'hour', 'day_of_week']
+    features = ['consumption_lag_7d', 'hour', 'day_of_week']
     target = 'consumption_mwh'
     
     X = df[features]
