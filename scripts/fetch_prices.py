@@ -15,7 +15,7 @@ import requests
 ZONES = [(251, "DE-AT-LU"), (4169, "DE-LU")]
 SPLIT = pd.Timestamp("2018-10-01", tz="Europe/Berlin")
 OUT_CSV = "data/prices_day_ahead.csv"
-FLOOR, CEILING = -500.0, 5000.0  # EUR/MWh, widest harmonised limits of the auction since 2015
+FLOOR, CEILING = -500.0, 4000.0  # EUR/MWh, limits of the auction since May 2022 (3,000 before)
 
 
 def check_day_ahead(prices):

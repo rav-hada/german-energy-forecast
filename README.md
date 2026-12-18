@@ -67,7 +67,7 @@ pip install -r requirements.txt
 python scripts/decision_analysis.py      # the results table above
 python scripts/reliability_check.py      # ranges, significance, month by month
 python scripts/rolling_origin_check.py   # the four-year check
-pytest                                   # 17 tests
+pytest                                   # 18 tests
 ```
 
 Each script writes a dated report to `reports/`. To use newer data, run the `scripts/fetch_*.py` scripts first.
