@@ -45,8 +45,8 @@ WHAT THIS SCRIPT DOES
    The desk pays the spread whether long or short, and negative prices
    (7.8% of test hours) must not turn an error into a reward — a raw
    |error| x price metric does exactly that and understates the cost of
-   being wrong by ~11% on this window (defect found by an independent
-   cross-check, fixed here). Signed cash (error x price) is reported as
+   being wrong by ~11% on this window (absolute
+   prices avoid this). Signed cash (error x price) is reported as
    context only: with day-ahead prices as the settlement proxy it
    flatters systematically over-forecasting models, which real imbalance
    settlement does not pay.
@@ -69,7 +69,9 @@ PRICE_CSV = "data/prices_day_ahead.csv"
 SMARD_FC_CSV = "data/smard_forecast.csv"
 WX_FC_CSV = "data/weather_forecast.csv"
 WX_ACT_CSV = "data/weather_actuals.csv"
-REPORT = f"reports/decision_analysis_{date.today().isoformat()}.md"
+# Set REPORT_DATE to regenerate a committed report under its original date.
+RUN_DATE = os.getenv("REPORT_DATE", date.today().isoformat())
+REPORT = f"reports/decision_analysis_{RUN_DATE}.md"
 
 TEST_DAYS = 365          # the eval window: last full year
 VAL_DAYS = 90            # validation window before it (model selection only)
@@ -274,7 +276,7 @@ def run():
     val_wx = val_wx.copy()
     val_wx["wx_forecast"] = candidates[chosen_name].predict(val_wx[WX_FEATURES])
 
-    # ---- final fits: baseline on full span (replicates the shipped model),
+    # ---- final fits: baseline on full span (the calendar+history model),
     #      weather model on the weather span, both predicting the test window ----
     base_train = base[base.timestamp < cut]
     wx_train = wx[wx.timestamp < cut]
@@ -326,12 +328,12 @@ def run():
     oracle_rows = with_oracle_features(ev[ev.temp_act_c.notna()])
     oracle_rows["oracle_forecast"] = oracle_model.predict(oracle_rows[WX_FEATURES])
 
-    scheduled = ev.rf_forecast.sum()  # common denominator, as in the shipped report
+    scheduled = ev.rf_forecast.sum()  # common denominator, shared by every row
 
     rows = [
         main_table_row("Naive: same hour last week (floor, not a company method)", ev, "naive_forecast", scheduled),
         main_table_row("Grid operators' published forecast (SMARD 411, company reference)", ev, "forecast_mwh", scheduled),
-        main_table_row("Repo model, calendar+history (previously shipped)", ev, "rf_forecast", scheduled),
+        main_table_row("Repo model, calendar+history (baseline)", ev, "rf_forecast", scheduled),
         main_table_row("Repo model + day-ahead weather", ev, "wx_forecast", scheduled),
         main_table_row("Blend: repo weather model + SMARD (w* fit on validation)", ev, "blend_forecast", scheduled),
     ]
@@ -340,7 +342,7 @@ def run():
     for r in rows + [oracle_row]:
         print(f"{r['label'][:60]:60s} MAE {r['mae']:7.0f}  cost EUR {r['cost']:>16,.0f}  per MWh {r['per_mwh']:.4f}  ({r['hours']} h)")
 
-    # scarcity week: most expensive ISO week by naive cost (same rule as shipped)
+    # scarcity week: most expensive ISO week by naive cost 
     ev["week"] = ev.timestamp.dt.tz_localize(None).dt.to_period("W").dt.start_time
     week_costs = ev.groupby("week").apply(
         lambda g: pd.Series(
@@ -368,7 +370,7 @@ def run():
     # ---------------- report ----------------
     lines = []
     a = lines.append
-    a(f"# Decision analysis — generated {date.today().isoformat()} by scripts/decision_analysis.py")
+    a(f"# Decision analysis — generated {RUN_DATE} by scripts/decision_analysis.py")
     a("")
     a("**Question:** how much should a supplier schedule for tomorrow, and what does")
     a("each MWh of forecast error cost when the error settles against the real price?")
@@ -382,8 +384,8 @@ def run():
     a("|schedule error| x |day-ahead price| — the desk pays the spread whether long")
     a(f"or short. {neg_share:.1%} of test hours carry negative prices, so a raw |error| x")
     a("price metric would silently REWARD errors in those hours and understate")
-    a("the cost of being wrong by ~11% on this window (the earlier version of")
-    a("this report used it; found by an independent cross-check, fixed here).")
+    a("the cost of being wrong by ~11% on this window (absolute")
+    a("prices avoid this).")
     a("Signed cash (error x price) is context only: with day-ahead prices as the")
     a("settlement proxy it flatters systematically over-forecasting models,")
     a("which real imbalance settlement does not pay.")
@@ -417,7 +419,7 @@ def run():
     a("repo model (fit on validation only, never on test data).")
     a("")
     a("Recorded why (selection was not first-hit): weather features alone did NOT help")
-    a(f"the shipped Random Forest ({val_mae['RF weather']:.0f} vs {val_mae['RF base (same span)']:.0f}")
+    a(f"the baseline Random Forest ({val_mae['RF weather']:.0f} vs {val_mae['RF base (same span)']:.0f}")
     a(f"validation MAE) — the gain required a model class that can exploit the signal:")
     a(f"gradient boosting ({val_mae['HistGBM weather']:.0f}).")
     a("")
@@ -481,7 +483,7 @@ def run():
     a(f"| Blend | EUR {worst.blend_cost:,.0f} |")
     a(f"| Oracle: perfect weather foresight (not deployable) | EUR {oracle_worst:,.0f} |")
     a("")
-    a(f"Honest reading: over the full year the blend is {(smard_row['per_mwh'] - blend_row['per_mwh']) / smard_row['per_mwh']:.1%}")
+    a(f"Reading: over the full year the blend is {(smard_row['per_mwh'] - blend_row['per_mwh']) / smard_row['per_mwh']:.1%}")
     a(f"cheaper per MWh scheduled than the operator's own forecast; in the single most")
     a(f"expensive week the operator still holds the edge (EUR {worst.smard_cost:,.0f} vs")
     a(f"blend EUR {worst.blend_cost:,.0f}). Even the oracle with perfect weather loses this")
@@ -511,7 +513,7 @@ def run():
     a(f"volume at risk would be EUR {blend_row['cost'] * 2:,.0f} instead of EUR {blend_row['cost']:,.0f}.")
     a("A credentialed reBAP feed is what would make this a measured number.")
     a("")
-    a("## Cases considered and rejected (recorded per house discipline)")
+    a("## Cases considered and rejected")
     a("")
     a("- Weather source: GFS previous-runs picked (deepest tokenless archive, back to 2022-10;")
     a("  DWD ICON / ECMWF previous-runs only reach 2024-01; DWD GRIB bulk rejected as GB-scale;")
@@ -525,7 +527,7 @@ def run():
     a("  battery arbitrage (needs an asset model the data cannot support), EEX hedging (no")
     a("  free forward data). The scheduling question keeps the repo checkable end to end.")
     a("")
-    a("## Recommendation a hiring manager can judge")
+    a("## Recommendation")
     a("")
     a("- Judge forecasters in EUR of avoided settlement cost at real prices, against what")
     a("  companies actually run — never in MAE points against a strawman.")

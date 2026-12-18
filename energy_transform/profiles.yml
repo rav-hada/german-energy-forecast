@@ -8,7 +8,7 @@ energy_transform:
   outputs:
     postgres:
       type: postgres
-      host: postgres
+      host: "{{ env_var('POSTGRES_HOST', 'postgres') }}"
       port: 5432
       user: airflow
       password: airflow

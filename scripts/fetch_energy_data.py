@@ -8,7 +8,7 @@ import os
 FILTER_ID = 410  
 REGION = "DE"
 RESOLUTION = "hour" 
-DB_CONNECTION = 'postgresql+psycopg2://airflow:airflow@postgres/airflow'
+DB_CONNECTION = f"postgresql+psycopg2://airflow:airflow@{os.getenv('POSTGRES_HOST', 'postgres')}/airflow"
 
 def fetch_data():
     print("--- Starting Data Extraction ---")
@@ -45,8 +45,7 @@ def fetch_data():
     print("Loading data into Postgres...")
     engine = create_engine(DB_CONNECTION)
     
-    # 'if_exists="replace"' means: "Delete the old table and write a fresh one"
-    # This is perfect for a portfolio project to avoid duplicates easily.
+    # Full refresh: a rerun replaces the table, so hours are never duplicated.
     df.to_sql('energy_raw', con=engine, if_exists='replace', index=False)
     
     print("--- Success! Data loaded to table 'energy_raw' ---")

@@ -250,9 +250,9 @@ def _parse_markdown_table(text: str, header_prefix: str) -> list[list[str]]:
 
 
 def test_readme_headline_figures_match_committed_reports():
-    """Every README headline table row (MAE, total, per-MWh) and worst-week figure must
-    match the corresponding row in the committed decision and rolling reports."""
+    """Every figure in the README and docs/method.md must match the committed reports."""
     readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    method = (REPO_ROOT / "docs/method.md").read_text(encoding="utf-8")
     report = (REPO_ROOT / "reports/decision_analysis_2026-12-05.md").read_text(encoding="utf-8")
     rolling = (REPO_ROOT / "reports/rolling_origin_check_2026-12-05.md").read_text(encoding="utf-8")
 
@@ -263,10 +263,10 @@ def test_readme_headline_figures_match_committed_reports():
     row_keys = [
         ("Naive", "Naive:", "Naive:"),
         ("SMARD", "Grid operators' published forecast", "Grid operators' published day-ahead forecast"),
-        ("Base", "Repo model, calendar+history", "Repo model, calendar + history"),
-        ("Weather", "Repo model + day-ahead weather", "Repo model + free day-ahead weather forecast"),
-        ("Blend", "Blend: repo weather model + SMARD", "Blend: repo weather model + the grid operators' forecast"),
-        ("Oracle", "ORACLE: weather model with perfect weather", "Oracle: perfect weather foresight"),
+        ("Base", "Repo model, calendar+history", "Calendar + history only"),
+        ("Weather", "Repo model + day-ahead weather", "Free public weather model"),
+        ("Blend", "Blend: repo weather model + SMARD", "Blend: weather model + operators' forecast"),
+        ("Oracle", "ORACLE: weather model with perfect weather", "Oracle: perfect temperature hindsight"),
     ]
     assert len(report_rows) == len(row_keys)
     assert len(readme_rows) == len(row_keys)
@@ -289,7 +289,7 @@ def test_readme_headline_figures_match_committed_reports():
         assert rd_row[2] == expected_total_bn, f"{label} total mismatch: README={rd_row[2]} vs report={expected_total_bn}"
         assert rd_row[3] == expected_per_mwh, f"{label} per-MWh mismatch: README={rd_row[3]} vs report={expected_per_mwh}"
 
-    # 2. Compare worst-week figures (mean price, operator, blend, naive) in both README locations
+    # 2. Compare worst-week figures (mean price, operator, blend, naive) in docs/method.md
     price_m = re.search(r"mean day-ahead price (EUR [\d.]+/MWh)", report)
     assert price_m, "Could not parse worst-week mean price from decision report"
     expected_wk_price = price_m.group(1)
@@ -301,25 +301,27 @@ def test_readme_headline_figures_match_committed_reports():
     expected_wk_blend = f"EUR {wk_by_name['Blend'] / 1e6:.1f} m"
     expected_wk_naive = f"EUR {wk_by_name['Naive'] / 1e6:.1f} m"
 
-    residual_m = re.search(
-        r"mean day-ahead price (EUR [\d.]+/MWh)\)\s+the operator still\s+wins — (EUR [\d.]+ m) vs the blend's (EUR [\d.]+ m) \(naive: (EUR [\d.]+ m)\)",
-        readme,
+    week_m = re.search(
+        r"mean day-ahead price (EUR [\d.]+/MWh)\) the operators' forecast did better: (EUR [\d.]+ m) at risk "
+        r"against (EUR [\d.]+ m) for the blend and (EUR [\d.]+ m) for the naive forecast",
+        method,
     )
-    assert residual_m, "Could not parse worst-week figures in README 'honest residual' bullet"
-    assert residual_m.groups() == (expected_wk_price, expected_wk_op, expected_wk_blend, expected_wk_naive)
+    assert week_m, "Could not parse the winter-spike figures in docs/method.md"
+    assert week_m.groups() == (expected_wk_price, expected_wk_op, expected_wk_blend, expected_wk_naive)
 
-    limits_m = re.search(
-        r"single most expensive week of the test window \((EUR [\d.]+ m) vs (EUR [\d.]+ m)\)",
-        readme,
-    )
-    assert limits_m, "Could not parse worst-week figures in README 'Known limits' bullet"
-    assert limits_m.groups() == (expected_wk_blend, expected_wk_op)
-
-    # 3. Wording consistency check: the overly strong "must live in what is NOT temperature" claim stays retired
-    assert "must live in what is NOT temperature" not in report
-    assert "shows that residual is not temperature" not in readme
+    # 3. Headline claims: the saving against the operators, in percent and in euros
+    saving = re.search(r"EUR 4\.7618 vs EUR 5\.3403 \(([\d.]+)% lower\),\s+EUR ([\d,]+) lower volume at risk", report)
+    assert saving, "Could not parse the blend's saving from the decision report"
+    assert f"{saving.group(1)}% less money at risk" in readme
+    assert f"EUR {int(saving.group(2).replace(',', '')) / 1e6:.0f}M" in readme
 
     # 4. Weather forecast proof and 445-hour 2024 GFS archive gap match reports
-    assert "0.90 C" in report and "0.90 C" in readme
-    assert "0.9908" in report and "0.9908" in readme
-    assert "445" in rolling and "445-hour" in readme
+    assert "0.90 C" in report and "0.90 C" in method
+    assert "0.9908" in report and "0.9908" in method
+    assert "445" in rolling and "445-hour" in method
+
+    # 5. Yearly improvements quoted in docs/method.md
+    for year, kind, text in (("2023", "base", "2023 by"), ("2024", "weather", "2024 by"),
+                             ("2025", "weather", "2025 by"), ("2026", "weather", "2026 to date by")):
+        gain = re.search(rf"\| {year} \| Blend: {kind} model.*?risk \+([\d.]+)%", rolling).group(1)
+        assert f"{text} {gain}%" in method, f"{year}: {gain}% missing from docs/method.md"

@@ -1,6 +1,12 @@
+# Analysis (Python 3.11+)
 requests
 numpy==2.4.0
 pandas==2.3.3
 scikit-learn==1.9.1
-pytest>=8.0.0
 
+# Pipeline scripts outside Docker
+sqlalchemy>=2.0
+psycopg2-binary>=2.9
+
+# Tests
+pytest>=8.0.0

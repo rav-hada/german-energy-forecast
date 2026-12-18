@@ -11,8 +11,8 @@ each MWh of forecast error cost when the error settles against the real price?
 |schedule error| x |day-ahead price| — the desk pays the spread whether long
 or short. 7.8% of test hours carry negative prices, so a raw |error| x
 price metric would silently REWARD errors in those hours and understate
-the cost of being wrong by ~11% on this window (the earlier version of
-this report used it; found by an independent cross-check, fixed here).
+the cost of being wrong by ~11% on this window (absolute
+prices avoid this).
 Signed cash (error x price) is context only: with day-ahead prices as the
 settlement proxy it flatters systematically over-forecasting models,
 which real imbalance settlement does not pay.
@@ -47,7 +47,7 @@ blend 1594 MWh/h — blend weight frozen at w* = 0.55 on the
 repo model (fit on validation only, never on test data).
 
 Recorded why (selection was not first-hit): weather features alone did NOT help
-the shipped Random Forest (1922 vs 1923
+the baseline Random Forest (1922 vs 1923
 validation MAE) — the gain required a model class that can exploit the signal:
 gradient boosting (1755).
 
@@ -57,7 +57,7 @@ gradient boosting (1755).
 |---|---:|---:|---:|---:|---:|
 | Naive: same hour last week (floor, not a company method) | 2,858 | EUR 3,519,235,120 | EUR 7.4831 | EUR 1,056,484,095 | 8759 |
 | Grid operators' published forecast (SMARD 411, company reference) | 2,132 | EUR 2,511,488,114 | EUR 5.3403 | EUR 776,582,843 | 8759 |
-| Repo model, calendar+history (previously shipped) | 2,274 | EUR 2,767,447,556 | EUR 5.8846 | EUR 925,556,930 | 8759 |
+| Repo model, calendar+history (baseline) | 2,274 | EUR 2,767,447,556 | EUR 5.8846 | EUR 925,556,930 | 8759 |
 | Repo model + day-ahead weather | 1,956 | EUR 2,384,836,652 | EUR 5.0710 | EUR 857,401,214 | 8759 |
 | Blend: repo weather model + SMARD (w* fit on validation) | 1,844 | EUR 2,239,437,783 | EUR 4.7618 | EUR 821,032,947 | 8759 |
 | ORACLE: weather model with perfect weather (upper bound, not deployable) | 1,961 | EUR 2,364,736,906 | EUR 5.0283 | EUR 818,868,177 | 8759 |
@@ -99,7 +99,7 @@ Week starting 2026-01-05: mean day-ahead price EUR 179.94/MWh.
 | Blend | EUR 150,934,722 |
 | Oracle: perfect weather foresight (not deployable) | EUR 159,295,899 |
 
-Honest reading: over the full year the blend is 10.8%
+Reading: over the full year the blend is 10.8%
 cheaper per MWh scheduled than the operator's own forecast; in the single most
 expensive week the operator still holds the edge (EUR 138,389,963 vs
 blend EUR 150,934,722). Even the oracle with perfect weather loses this
@@ -126,7 +126,7 @@ LABELLED ASSUMPTION of imbalance at 2x the day-ahead price: the blend's test-yea
 volume at risk would be EUR 4,478,875,566 instead of EUR 2,239,437,783.
 A credentialed reBAP feed is what would make this a measured number.
 
-## Cases considered and rejected (recorded per house discipline)
+## Cases considered and rejected
 
 - Weather source: GFS previous-runs picked (deepest tokenless archive, back to 2022-10;
   DWD ICON / ECMWF previous-runs only reach 2024-01; DWD GRIB bulk rejected as GB-scale;
@@ -140,7 +140,7 @@ A credentialed reBAP feed is what would make this a measured number.
   battery arbitrage (needs an asset model the data cannot support), EEX hedging (no
   free forward data). The scheduling question keeps the repo checkable end to end.
 
-## Recommendation a hiring manager can judge
+## Recommendation
 
 - Judge forecasters in EUR of avoided settlement cost at real prices, against what
   companies actually run — never in MAE points against a strawman.

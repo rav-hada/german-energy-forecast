@@ -36,7 +36,9 @@ import decision_analysis as da  # noqa: E402  (reuse loader, features, constants
 
 YEARS = [2023, 2024, 2025, 2026]
 VAL_DAYS = 90
-REPORT = f"reports/rolling_origin_check_{date.today().isoformat()}.md"
+# Set REPORT_DATE to regenerate a committed report under its original date.
+RUN_DATE = os.getenv("REPORT_DATE", date.today().isoformat())
+REPORT = f"reports/rolling_origin_check_{RUN_DATE}.md"
 
 
 def w_star_on_validation(val_pred, val_tso, val_actual):
@@ -157,7 +159,7 @@ def main():
 
     lines = []
     a = lines.append
-    a(f"# Rolling-origin robustness check — generated {date.today().isoformat()} by scripts/rolling_origin_check.py")
+    a(f"# Rolling-origin robustness check — generated {RUN_DATE} by scripts/rolling_origin_check.py")
     a("")
     a("Question: does the main analysis's headline — the blend of the repo's")
     a("model with the grid operators' published forecast (SMARD 411) beats that")
@@ -207,7 +209,7 @@ def main():
         a(f"  ({per_year} per MWh scheduled); volume at risk stays the ranking metric.")
     a("- The per-year direction, not any single year, is the robustness claim;")
     a("  the flagship numbers remain those of the last-365-day window in")
-    a("  reports/decision_analysis_" + date.today().isoformat() + ".md.")
+    a("  reports/decision_analysis_" + RUN_DATE + ".md.")
     os.makedirs("reports", exist_ok=True)
     with open(REPORT, "w") as f:
         f.write("\n".join(lines) + "\n")

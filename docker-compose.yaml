@@ -1,4 +1,3 @@
-version: '3'
 services:
   # Service 1: The Database (Stores your data)
   postgres:
@@ -11,6 +10,10 @@ services:
       - "5432:5432" # Exposes DB to your laptop so you can check it
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "airflow"]
+      interval: 5s
+      retries: 10
 
   # Service 2: Airflow (The Automator)
   # We use a custom entrypoint to run Webserver & Scheduler in ONE container (saves RAM)
@@ -22,7 +25,7 @@ services:
       - AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION=true
       - AIRFLOW__CORE__LOAD_EXAMPLES=false
       # Install python packages automatically when container starts
-      - _PIP_ADDITIONAL_REQUIREMENTS=dbt-postgres pandas scikit-learn requests sqlalchemy psycopg2-binary
+      - _PIP_ADDITIONAL_REQUIREMENTS=dbt-postgres==1.7.18 pandas scikit-learn requests sqlalchemy psycopg2-binary
     volumes:
       - ./dags:/opt/airflow/dags
       - ./logs:/opt/airflow/logs
@@ -32,9 +35,10 @@ services:
       - ./energy_transform:/opt/airflow/energy_transform
     ports:
       - "8080:8080"
-    command: bash -c "airflow db init && airflow users create --username admin --firstname Peter --lastname Parker --role Admin --email admin@example.com --password admin && (airflow scheduler & airflow webserver)"
+    command: bash -c "airflow db init && airflow users create --username admin --firstname Local --lastname Admin --role Admin --email admin@example.com --password admin && (airflow scheduler & airflow webserver)"
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
 
 volumes:
   postgres_data:

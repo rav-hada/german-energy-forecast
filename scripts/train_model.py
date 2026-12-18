@@ -5,9 +5,11 @@ from sklearn.metrics import mean_absolute_error
 from sqlalchemy import create_engine
 import pickle
 import os
+from pathlib import Path
 
 # Database Connection
-DB_CONNECTION = 'postgresql+psycopg2://airflow:airflow@postgres/airflow'
+DB_CONNECTION = f"postgresql+psycopg2://airflow:airflow@{os.getenv('POSTGRES_HOST', 'postgres')}/airflow"
+MODEL_DIR = Path(__file__).resolve().parents[1] / 'data' / 'models'
 
 def train():
     print("--- Starting Model Training ---")
@@ -22,7 +24,6 @@ def train():
     print(f"Loaded {len(df)} rows of clean data.")
     
     # 2. Feature Engineering
-    # Force datetime format just in case
     df['timestamp'] = pd.to_datetime(df['timestamp'])
     
     # Lag Features: "What was the consumption 24 hours ago?"
@@ -42,7 +43,7 @@ def train():
     X = df[features]
     y = df[target]
     
-    # CRITICAL: shuffle=False prevents "Time Travel" (training on future, testing on past)
+    # shuffle=False keeps the split chronological: train on the past, test on the future
     X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, shuffle=False)
     
     # 4. Train Model
@@ -56,8 +57,8 @@ def train():
     print(f"Model Performance - MAE: {mae:.2f} MWh")
     
     # 6. Save Model
-    os.makedirs('/opt/airflow/data/models', exist_ok=True)
-    with open('/opt/airflow/data/models/energy_model.pkl', 'wb') as f:
+    MODEL_DIR.mkdir(parents=True, exist_ok=True)
+    with open(MODEL_DIR / 'energy_model.pkl', 'wb') as f:
         pickle.dump(model, f)
     
     print("Model saved successfully.")

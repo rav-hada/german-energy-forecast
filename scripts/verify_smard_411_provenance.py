@@ -2,7 +2,7 @@
 
 The README and fetch_smard_forecast.py state the identity of filter 411 as
 MEASURED facts. This script reproduces every one of those measurements from
-scratch, tokenless, so nobody has to trust the builder's word for them:
+scratch, with no API key:
 
   1. Control-area sum: fetches 411 for the four German transmission system
      operators (50Hertz, Amprion, TenneT, TransnetBW, last ~3 weeks of
