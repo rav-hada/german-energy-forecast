@@ -2,9 +2,9 @@
 
 **The problem.** German power suppliers buy tomorrow's electricity before noon. Every wrong demand forecast is paid for in euros, most of all in peak hours.
 
-**The result.** A forecast that blends free public weather data with the grid operators' own published forecast puts **10.8% less money at risk** than the operators' forecast alone: EUR 4.76 instead of EUR 5.34 per MWh scheduled, about **EUR 272M** over a national-scale test year.
+**The result.** A forecast that blends free public weather data with the grid operators' own published forecast puts **10.8% less money at risk** than the operators' forecast alone: EUR 4.76 instead of EUR 5.34 per MWh scheduled, about **EUR 272M** over a test year for the whole German grid.
 
-**How it was tested.** A full-year backtest on 8,759 hours the model had never seen, priced at real German day-ahead prices. The blend also beat the operators in 4 of 4 years, 2023 to 2026.
+**How it was tested.** A full-year backtest on 8,759 hours the model had never seen, priced at real German day-ahead prices. The blend also beat the operators in 4 of 4 years, 2023 to 2026 (2023 without weather data, as that archive starts in late 2022).
 
 ![Cost of forecast errors by forecaster, in EUR per MWh scheduled](reports/figures/cost_per_mwh.svg)
 
