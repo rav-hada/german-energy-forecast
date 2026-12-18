@@ -72,6 +72,7 @@ WX_ACT_CSV = "data/weather_actuals.csv"
 # Set REPORT_DATE to regenerate a committed report under its original date.
 RUN_DATE = os.getenv("REPORT_DATE", date.today().isoformat())
 REPORT = f"reports/decision_analysis_{RUN_DATE}.md"
+HOURLY = "reports/hourly_forecasts.csv"
 
 TEST_DAYS = 365          # the eval window: last full year
 VAL_DAYS = 90            # validation window before it (model selection only)
@@ -233,6 +234,14 @@ def main_table_row(label, test, col, scheduled):
     }
 
 
+def save_hourly(validation, test):
+    """Keep the blend and the operators' forecast hour by hour for scripts/reliability_check.py."""
+    columns = ["timestamp", "consumption_mwh", "price_eur_mwh", "forecast_mwh", "blend_forecast"]
+    both = pd.concat([validation[columns].assign(window="validation"), test[columns].assign(window="test")])
+    both["timestamp"] = both.timestamp.dt.tz_convert("UTC").dt.strftime("%Y-%m-%dT%H:%MZ")
+    both.round(1).to_csv(HOURLY, index=False)
+
+
 def run():
     df, n_fallback = add_features(load_joined())
     print(f"Joined rows: {len(df)} ({df.timestamp.min()} .. {df.timestamp.max()})")
@@ -325,6 +334,8 @@ def run():
 
     ev["blend_forecast"] = w_star * ev.wx_forecast + (1 - w_star) * ev.forecast_mwh
 
+    save_hourly(val_wx.assign(blend_forecast=w_star * val_wx.wx_forecast + (1 - w_star) * val_wx.forecast_mwh), ev)
+
     oracle_rows = with_oracle_features(ev[ev.temp_act_c.notna()])
     oracle_rows["oracle_forecast"] = oracle_model.predict(oracle_rows[WX_FEATURES])
 
@@ -395,7 +406,7 @@ def run():
     a("- All features obey the measured-safe day-ahead cutoff: nothing is used that")
     a("  was not public before the ~12:00 D-1 issuance (the 24h known window ends at")
     a("  the D-1 07:00 row, public ~09:10 at SMARD's measured <=1.1h delay).")
-    a(f"- Day-ahead forecast temperature: NOAA GFS, **as issued** on the UTC day before")
+    a("- Day-ahead forecast temperature: NOAA GFS, **as issued** on the UTC day before")
     a("  each target hour (Open-Meteo previous-runs archive; tokenless). Proof it is a")
     a(f"  real forecast, not re-labelled actuals: MAE vs observed {wx_mae_c:.2f} C, corr {wx_corr:.4f}")
     a(f"  over {len(m)} overlapping hours.")
@@ -420,7 +431,7 @@ def run():
     a("")
     a("Recorded why (selection was not first-hit): weather features alone did NOT help")
     a(f"the baseline Random Forest ({val_mae['RF weather']:.0f} vs {val_mae['RF base (same span)']:.0f}")
-    a(f"validation MAE) — the gain required a model class that can exploit the signal:")
+    a("validation MAE) — the gain required a model class that can exploit the signal:")
     a(f"gradient boosting ({val_mae['HistGBM weather']:.0f}).")
     a("")
     a("## The answer (test window, real day-ahead prices, identical hours for every row)")
@@ -443,28 +454,28 @@ def run():
             a(f"- The **{label}** beats the grid operators' own published forecast on volume at risk per MWh scheduled:")
             a(f"  EUR {r['per_mwh']:.4f} vs EUR {ref['per_mwh']:.4f} ({gap:.1%} lower),")
             a(f"  EUR {ref['cost'] - r['cost']:,.0f} lower volume at risk over the test year")
-            a(f"  on a national-scale schedule.")
+            a("  on a national-scale schedule.")
         else:
             a(f"- The {label} does NOT beat the grid operators' published forecast on this window")
             a(f"  (EUR {r['per_mwh']:.4f} vs EUR {ref['per_mwh']:.4f}); the claim stays at parity,")
-            a(f"  zero license cost, fully reproducible.")
+            a("  zero license cost, fully reproducible.")
     a(f"- The calendar+history model alone (EUR {base_row['per_mwh']:.4f}) does NOT beat the")
     a(f"  grid operators' forecast (EUR {smard_row['per_mwh']:.4f}) on this window: the free")
     a(f"  weather forecast (EUR {wx_row['per_mwh']:.4f}) and above all the blend")
     a(f"  (EUR {blend_row['per_mwh']:.4f}) are what turn the repo from parity-or-worse into a win.")
     a(f"- Versus the naive floor: the blend saves EUR {rows[0]['cost'] - blend_row['cost']:,.0f}")
-    a(f"  over the test year on one national-scale schedule (a real supplier's portfolio is")
-    a(f"  a fraction — the per-MWh-scheduled figure is the transferable number).")
-    a(f"- On signed cash (context only) the ranking REVERSES: the grid operators' forecast")
+    a("  over the test year on one national-scale schedule (a real supplier's portfolio is")
+    a("  a fraction — the per-MWh-scheduled figure is the transferable number).")
+    a("- On signed cash (context only) the ranking REVERSES: the grid operators' forecast")
     a(f"  ranks ahead of every row including the blend (EUR {smard_row['signed'] / max(scheduled, 1):.2f}")
     a(f"  vs EUR {blend_row['signed'] / max(scheduled, 1):.2f}/MWh scheduled) — it over-forecasts on")
-    a(f"  average, which that measure favours; a balancing group pays the spread either way,")
-    a(f"  which is exactly why volume at risk, not signed cash, is the ranking metric.")
+    a("  average, which that measure favours; a balancing group pays the spread either way,")
+    a("  which is exactly why volume at risk, not signed cash, is the ranking metric.")
     a("- Scoring caveat (unchanged): SMARD's forecast is scored with the values SMARD")
     a("  publishes now, without its original publication time; late corrections to")
     a("  actuals are included. The comparison is an estimate, not a measured advantage.")
     a("")
-    a(f"## Scarcity week (most expensive ISO week in the test window)")
+    a("## Scarcity week (most expensive ISO week in the test window)")
     a("")
     a(f"Week starting {worst.name.date()}: mean day-ahead price EUR {worst.mean_price:.2f}/MWh.")
     a("")
@@ -484,15 +495,15 @@ def run():
     a(f"| Oracle: perfect weather foresight (not deployable) | EUR {oracle_worst:,.0f} |")
     a("")
     a(f"Reading: over the full year the blend is {(smard_row['per_mwh'] - blend_row['per_mwh']) / smard_row['per_mwh']:.1%}")
-    a(f"cheaper per MWh scheduled than the operator's own forecast; in the single most")
+    a("cheaper per MWh scheduled than the operator's own forecast; in the single most")
     a(f"expensive week the operator still holds the edge (EUR {worst.smard_cost:,.0f} vs")
     a(f"blend EUR {worst.blend_cost:,.0f}). Even the oracle with perfect weather loses this")
     a(f"week (EUR {oracle_worst:,.0f}) — so better temperature input alone does not")
     a("close the worst-week gap; we infer the operator's other information does.")
     a("")
-    a(f"## Oracle bound (labelled, not deployable)")
+    a("## Oracle bound (labelled, not deployable)")
     a("")
-    a(f"With perfect weather foresight (ERA5 at target hours) the model reaches MAE")
+    a("With perfect weather foresight (ERA5 at target hours) the model reaches MAE")
     a(f"{oracle_row['mae']:,.0f} MWh/h and EUR {oracle_row['per_mwh']:.4f} per MWh scheduled on")
     a(f"{oracle_row['hours']} covered test hours — indistinguishable from the deployable")
     a(f"model (EUR {wx_row['per_mwh']:.4f}). The finding the oracle buys: with this feature")

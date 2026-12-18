@@ -94,7 +94,7 @@ def main():
         base_val["rf"] = rf_val.predict(base_val[da.BASE_FEATURES])
         w_base = w_star_on_validation(base_val.rf.to_numpy(), base_val.forecast_mwh.to_numpy(), base_val.consumption_mwh.to_numpy())
 
-        wx_val, w_wx = None, None
+        w_wx = None
         wx_pre_val = wx[wx.timestamp < val_start]
         if len(wx_pre_val) > 365 * 24:  # weather variant needs >= ~1y training
             wx_v = wx[(wx.timestamp >= val_start) & (wx.timestamp < start)].copy()

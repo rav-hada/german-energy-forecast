@@ -27,6 +27,17 @@ What a trading desk can take from this:
 - **Skip the paid weather feed.** Free NOAA forecasts land within 0.8% of perfect temperature hindsight (EUR 5.07 vs EUR 5.03).
 - **Watch winter price spikes.** In the most expensive week of the test year, 5 to 11 January 2026, the operators' forecast was still the better one. [Details](docs/method.md#the-winter-spike-week).
 
+## How far can it be trusted?
+
+| Question | Answer |
+|---|---|
+| Is the saving more than luck? | Yes: cheaper on 66% of 366 days, p = 0.00002 (Diebold-Mariano test) |
+| 80% range | holds 78.6% of hours, ± 2,938 MWh on average |
+| 95% range | holds 94.3% of hours, ± 4,744 MWh on average |
+| Does it help every month? | No: it cost 0.6% more in January 2026 and 3.9% more in the last weeks of December 2025 |
+
+Each range comes from the blend's own misses over the previous 90 days, using only hours published before the forecast is issued. The ranges run too narrow when demand shifts quickly: in the first days of December 2026 the 80% range held only 51.5% of hours. A monthly check marks any month where the blend costs more than the operators' forecast. [All months](reports/reliability.md).
+
 ## How it works
 
 ```mermaid
@@ -54,8 +65,9 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
 python scripts/decision_analysis.py      # the results table above
+python scripts/reliability_check.py      # ranges, significance, month by month
 python scripts/rolling_origin_check.py   # the four-year check
-pytest                                   # 12 tests
+pytest                                   # 17 tests
 ```
 
 Each script writes a dated report to `reports/`. To use newer data, run the `scripts/fetch_*.py` scripts first.
