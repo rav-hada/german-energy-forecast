@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-REPORT = ROOT / "reports" / "decision_analysis_2026-12-05.md"
+REPORT = ROOT / "reports" / "decision_analysis_2026-12-18.md"
 OUT = ROOT / "reports" / "figures" / "cost_per_mwh.svg"
 
 BARS = [  # (label, start of the report row)
@@ -26,6 +26,7 @@ def main():
         match = re.search(rf"^\| {re.escape(row)}[^|]*\|[^|]*\|[^|]*\| EUR ([\d.]+) \|", report, re.M)
         values.append((label, float(match.group(1))))
 
+    costs = dict(values)
     left, full, step, top = 200, 460, 46, 74
     height = top + step * len(values) + 8
     parts = [
@@ -33,7 +34,7 @@ def main():
         f'aria-label="Cost of forecast errors, EUR per MWh" font-family="{FONT}">',
         f'<rect width="760" height="{height}" rx="12" fill="#ffffff"/>',
         '<text x="24" y="36" font-size="20" font-weight="600" fill="#111">'
-        "10.8% less money at risk than the grid operators' forecast</text>",
+        f"{1 - costs['Blend'] / costs['Grid operators']:.1%} less money at risk than the grid operators' forecast</text>",
         '<text x="24" y="59" font-size="15" fill="#666">EUR at risk per MWh scheduled, '
         "8,759 test hours, lower is better</text>",
     ]

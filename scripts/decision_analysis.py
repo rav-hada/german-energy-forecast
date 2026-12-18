@@ -14,7 +14,7 @@ WHAT THIS SCRIPT DOES
 --------------------
 1. Loads real series and joins them on the hour (Europe/Berlin clock):
    - SMARD national grid load (filter 410), SMARD day-ahead price
-     (filter 413), and the grid operators' day-ahead grid-load
+     (filters 251 and 4169, see scripts/fetch_prices.py), and the grid operators' day-ahead grid-load
      prognosis published on SMARD (filter 411, the company-grade public
      reference -- empirically identified and verified, see
      scripts/fetch_smard_forecast.py: its control-area series sum to
@@ -43,9 +43,9 @@ WHAT THIS SCRIPT DOES
 3. Settles every schedule error as VOLUME AT RISK:
      volume_at_risk = |actual - forecast| * |price|
    The desk pays the spread whether long or short, and negative prices
-   (7.8% of test hours) must not turn an error into a reward — a raw
+   (5.3% of test hours) must not turn an error into a reward — a raw
    |error| x price metric does exactly that and understates the cost of
-   being wrong by ~11% on this window (absolute
+   being wrong by about 4% on this window (absolute
    prices avoid this). Signed cash (error x price) is reported as
    context only: with day-ahead prices as the settlement proxy it
    flatters systematically over-forecasting models, which real imbalance
@@ -391,11 +391,13 @@ def run():
     a(f"({len(ev)} hours, all forecasters scored on the identical hours).")
     a("")
     neg_share = float((ev.price_eur_mwh < 0).mean())
+    misses = (ev.consumption_mwh - ev.blend_forecast).abs()
+    understated = 1 - (misses * ev.price_eur_mwh).sum() / (misses * ev.price_eur_mwh.abs()).sum()
     a("**Metric — volume at risk:** errors settle as exposure,")
     a("|schedule error| x |day-ahead price| — the desk pays the spread whether long")
     a(f"or short. {neg_share:.1%} of test hours carry negative prices, so a raw |error| x")
     a("price metric would silently REWARD errors in those hours and understate")
-    a("the cost of being wrong by ~11% on this window (absolute")
+    a(f"the cost of being wrong by {understated:.0%} on this window (absolute")
     a("prices avoid this).")
     a("Signed cash (error x price) is context only: with day-ahead prices as the")
     a("settlement proxy it flatters systematically over-forecasting models,")
@@ -518,7 +520,7 @@ def run():
     a("## Cost of being wrong — labelled assumption, not data")
     a("")
     a("Schedule errors settle at the imbalance price (reBAP) in reality. No tokenless public")
-    a("reBAP source was found (probed 2026-12-05: SMARD has no reBAP filter; energy-charts.info")
+    a("reBAP source was found (probed 2026-12-05: no documented SMARD filter; energy-charts.info")
     a("publishes day-ahead only; netztransparenz.de requires a login). Illustration with a")
     a("LABELLED ASSUMPTION of imbalance at 2x the day-ahead price: the blend's test-year")
     a(f"volume at risk would be EUR {blend_row['cost'] * 2:,.0f} instead of EUR {blend_row['cost']:,.0f}.")

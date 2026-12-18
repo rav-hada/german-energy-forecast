@@ -58,6 +58,7 @@ def test_readme_matches_the_reliability_report(result):
     for level, x in result["ranges"].items():
         assert f"| {level:.0%} range | holds {x['coverage']:.1%} of hours, ± {x['width']:,.0f} MWh on average |" in readme
     assert f"cheaper on {result['better_days']:.0%} of {result['days']} days" in readme
-    january = result["monthly"].loc["2026-01", "saving"]
-    assert f"{-january:.1%} more in January 2026" in readme
+    for month, name in (("2025-12", "December 2025"), ("2026-09", "September 2026")):
+        assert f"{-result['monthly'].loc[month, 'saving']:.1%} more in {name}" in readme
+    assert (result["monthly"].saving < 0).sum() == 2
     assert f"held only {result['ranges'][0.80]['worst']:.1%} of hours" in readme

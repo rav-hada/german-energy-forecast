@@ -253,8 +253,8 @@ def test_readme_headline_figures_match_committed_reports():
     """Every figure in the README and docs/method.md must match the committed reports."""
     readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
     method = (REPO_ROOT / "docs/method.md").read_text(encoding="utf-8")
-    report = (REPO_ROOT / "reports/decision_analysis_2026-12-05.md").read_text(encoding="utf-8")
-    rolling = (REPO_ROOT / "reports/rolling_origin_check_2026-12-05.md").read_text(encoding="utf-8")
+    report = (REPO_ROOT / "reports/decision_analysis_2026-12-18.md").read_text(encoding="utf-8")
+    rolling = (REPO_ROOT / "reports/rolling_origin_check_2026-12-18.md").read_text(encoding="utf-8")
 
     # 1. Compare every row of the README answer table (MAE, Volume at risk, Per MWh) against the report
     report_rows = _parse_markdown_table(report, "| Forecaster | MAE (MWh/h) | Volume at risk |")
@@ -310,7 +310,7 @@ def test_readme_headline_figures_match_committed_reports():
     assert week_m.groups() == (expected_wk_price, expected_wk_op, expected_wk_blend, expected_wk_naive)
 
     # 3. Headline claims: the saving against the operators, in percent and in euros
-    saving = re.search(r"EUR 4\.7618 vs EUR 5\.3403 \(([\d.]+)% lower\),\s+EUR ([\d,]+) lower volume at risk", report)
+    saving = re.search(r"EUR 4\.2658 vs EUR 4\.7786 \(([\d.]+)% lower\),\s+EUR ([\d,]+) lower volume at risk", report)
     assert saving, "Could not parse the blend's saving from the decision report"
     assert f"{saving.group(1)}% less money at risk" in readme
     assert f"EUR {int(saving.group(2).replace(',', '')) / 1e6:.0f}M" in readme
@@ -325,3 +325,16 @@ def test_readme_headline_figures_match_committed_reports():
                              ("2025", "weather", "2025 by"), ("2026", "weather", "2026 to date by")):
         gain = re.search(rf"\| {year} \| Blend: {kind} model.*?risk \+([\d.]+)%", rolling).group(1)
         assert f"{text} {gain}%" in method, f"{year}: {gain}% missing from docs/method.md"
+
+
+def test_committed_prices_are_day_ahead_prices():
+    """Guards against saving another SMARD series as the day-ahead price."""
+    import fetch_prices
+
+    prices = da._read_tz(REPO_ROOT / "data/prices_day_ahead.csv").set_index("timestamp").price_eur_mwh
+    fetch_prices.check_day_ahead(prices)
+    # Published records of the German auction: the 2023 floor and the December 2024 spike.
+    assert prices["2023"].min() == -500.0
+    assert prices["2024"].max() == pytest.approx(936.28)
+    with pytest.raises(ValueError):
+        fetch_prices.check_day_ahead(pd.Series([45.0, 12273.41]))

@@ -1,49 +1,52 @@
-"""Fetch SMARD wholesale day-ahead prices (filter 413) to a CSV.
+"""Fetch the German day-ahead electricity price from SMARD to a CSV.
 
-Same pattern as fetch_energy_data.py: weekly buckets from the public
-chart_data endpoints. Standalone-runnable so the decision analysis
-does not need Docker/Postgres; the DAG keeps its own copy in Postgres.
+Two SMARD series make one history, because the bidding zone changed:
+- filter 251: Germany/Austria/Luxembourg, until 30 September 2018
+- filter 4169: Germany/Luxembourg, from 1 October 2018
+
+check_day_ahead() rejects any series outside the limits of the auction, so a
+wrong filter cannot be saved as a day-ahead price.
 """
-import requests
-import pandas as pd
-from datetime import datetime
-from zoneinfo import ZoneInfo
+from concurrent.futures import ThreadPoolExecutor
 
-FILTER_ID = 413  # SMARD wholesale day-ahead price, EUR/MWh
-REGION = "DE"
-RESOLUTION = "hour"
+import pandas as pd
+import requests
+
+ZONES = [(251, "DE-AT-LU"), (4169, "DE-LU")]
+SPLIT = pd.Timestamp("2018-10-01", tz="Europe/Berlin")
 OUT_CSV = "data/prices_day_ahead.csv"
+FLOOR, CEILING = -500.0, 5000.0  # EUR/MWh, widest harmonised limits of the auction since 2015
+
+
+def check_day_ahead(prices):
+    """Day-ahead prices cannot leave the auction's limits."""
+    if prices.empty or not prices.between(FLOOR, CEILING).all():
+        raise ValueError(f"Not a day-ahead price: {prices.min()} to {prices.max()} EUR/MWh")
+
+
+def fetch_zone(filter_id, region):
+    base = f"https://www.smard.de/app/chart_data/{filter_id}/{region}/"
+    index = requests.get(base + "index_hour.json", timeout=30)
+    index.raise_for_status()
+
+    def week(start):
+        reply = requests.get(f"{base}{filter_id}_{region}_hour_{start}.json", timeout=30)
+        reply.raise_for_status()
+        return reply.json()["series"]
+
+    with ThreadPoolExecutor(4) as pool:
+        rows = [r for rows in pool.map(week, index.json()["timestamps"]) for r in rows if r[1] is not None]
+    df = pd.DataFrame(rows, columns=["ms", "price_eur_mwh"]).drop_duplicates("ms")
+    df["timestamp"] = pd.to_datetime(df.pop("ms"), unit="ms", utc=True).dt.tz_convert("Europe/Berlin")
+    return df[["timestamp", "price_eur_mwh"]]
 
 
 def fetch_prices():
-    print("--- Fetching SMARD day-ahead prices (filter 413) ---")
-    index_url = f"https://www.smard.de/app/chart_data/{FILTER_ID}/{REGION}/index_{RESOLUTION}.json"
-    timestamps = requests.get(index_url, timeout=30).json().get("timestamps", [])
-    print(f"Week buckets available: {len(timestamps)}")
-
-    rows = []
-    for ts in timestamps:
-        data_url = (
-            f"https://www.smard.de/app/chart_data/{FILTER_ID}/{REGION}/"
-            f"{FILTER_ID}_{REGION}_{RESOLUTION}_{ts}.json"
-        )
-        resp = requests.get(data_url, timeout=30)
-        if resp.status_code != 200:
-            continue
-        for ts_ms, value in resp.json()["series"]:
-            if value is None:
-                continue
-            rows.append({
-                "timestamp": datetime.fromtimestamp(ts_ms / 1000, tz=ZoneInfo("Europe/Berlin")),
-                "price_eur_mwh": value,
-            })
-
-    df = pd.DataFrame(rows).sort_values("timestamp").reset_index(drop=True)
-    print(f"Price rows: {len(df)}")
-    if not df.empty:
-        print(f"Range: {df.timestamp.min()} .. {df.timestamp.max()}")
+    old, new = (fetch_zone(*zone) for zone in ZONES)
+    df = pd.concat([old[old.timestamp < SPLIT], new[new.timestamp >= SPLIT]]).sort_values("timestamp")
+    check_day_ahead(df.price_eur_mwh)
     df.to_csv(OUT_CSV, index=False)
-    print(f"Saved {OUT_CSV}")
+    print(f"Saved {len(df)} hours to {OUT_CSV}: {df.timestamp.min()} to {df.timestamp.max()}")
 
 
 if __name__ == "__main__":

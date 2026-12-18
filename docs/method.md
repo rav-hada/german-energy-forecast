@@ -16,7 +16,9 @@ A day-ahead schedule goes out around 12:00 the day before delivery. The model on
 
 `volume at risk = |actual demand - forecast| x |day-ahead price|`
 
-Both sides are absolute because 7.8% of test hours had negative prices. A plain `error x price` would reward mistakes in those hours and understate the cost by about 11%. Signed cash is shown in the report for context.
+Both sides are absolute because 5.3% of test hours had negative prices. A plain `error x price` would reward mistakes in those hours and understate the cost by about 4%. Signed cash is shown in the report for context.
+
+Prices are SMARD series 4169 (Germany/Luxembourg) from October 2018 and 251 (with Austria) before. Versions of this repo before 18 December 2026 used series 413, which is not the day-ahead price; the corrected saving is 10.7% instead of 10.8%, worth EUR 241M instead of EUR 272M.
 
 German schedule errors are finally settled at the imbalance price (reBAP), whose feed needs a login. Day-ahead prices are the public benchmark used here.
 
@@ -30,11 +32,11 @@ SMARD series 411 is the German grid operators' joint day-ahead load forecast. It
 
 ## Four-year check
 
-The blend weight is refitted before each calendar year and tested on that year. The blend beats the operators' forecast in all four: 2023 by 15.9% (load history only, since the weather archive starts in October 2022), 2024 by 15.7%, 2025 by 10.5% and 2026 to date by 9.0%. The weather archive has a 445-hour gap in January 2024; that year is compared on the 8,339 hours both forecasts cover.
+The blend weight is refitted before each calendar year and tested on that year. The blend beats the operators' forecast in all four: 2023 by 19.4% (load history only, since the weather archive starts in October 2022), 2024 by 15.5%, 2025 by 10.3% and 2026 to date by 9.2%. The weather archive has a 445-hour gap in January 2024; that year is compared on the 8,339 hours both forecasts cover.
 
-## The winter spike week
+## The price spike week
 
-In the most expensive week of the test year (5 to 11 January 2026, mean day-ahead price EUR 179.94/MWh) the operators' forecast did better: EUR 138.4 m at risk against EUR 150.9 m for the blend and EUR 326.8 m for the naive forecast. Perfect temperature data would not have closed that gap, so the next improvement lies in other inputs, such as regional detail.
+In the most expensive week of the test year (23 to 29 November 2026, mean day-ahead price EUR 245.18/MWh) the operators' forecast did better: EUR 145.4 m at risk against EUR 157.7 m for the blend and EUR 206.3 m for the naive forecast. Perfect temperature data would not have closed that gap, so the next improvement lies in other inputs, such as regional detail.
 
 ## Scope
 

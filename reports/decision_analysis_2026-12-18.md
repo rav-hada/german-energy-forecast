@@ -1,17 +1,17 @@
-# Decision analysis — generated 2026-12-05 by scripts/decision_analysis.py
+# Decision analysis — generated 2026-12-18 by scripts/decision_analysis.py
 
 **Question:** how much should a supplier schedule for tomorrow, and what does
 each MWh of forecast error cost when the error settles against the real price?
 
-**Data (real, SMARD.de + public weather archives):** joined rows `104547`
-(2015-01-01 .. 2026-12-05); test window = last 365 days
+**Data (real, SMARD.de + public weather archives):** joined rows `104451`
+(2015-01-05 .. 2026-12-05); test window = last 365 days
 (8759 hours, all forecasters scored on the identical hours).
 
 **Metric — volume at risk:** errors settle as exposure,
 |schedule error| x |day-ahead price| — the desk pays the spread whether long
-or short. 7.8% of test hours carry negative prices, so a raw |error| x
+or short. 5.3% of test hours carry negative prices, so a raw |error| x
 price metric would silently REWARD errors in those hours and understate
-the cost of being wrong by ~11% on this window (absolute
+the cost of being wrong by 4% on this window (absolute
 prices avoid this).
 Signed cash (error x price) is context only: with day-ahead prices as the
 settlement proxy it flatters systematically over-forecasting models,
@@ -37,7 +37,7 @@ which real imbalance settlement does not pay.
 
 | Candidate (same training span, Oct 2022 → validation start) | Validation MAE (MWh/h) |
 |---|---:|
-| RF base (same span) | 1923 |
+| RF base (same span) | 1920 |
 | RF weather | 1922 |
 | HistGBM weather | 1755 |
 
@@ -47,7 +47,7 @@ blend 1594 MWh/h — blend weight frozen at w* = 0.55 on the
 repo model (fit on validation only, never on test data).
 
 Recorded why (selection was not first-hit): weather features alone did NOT help
-the baseline Random Forest (1922 vs 1923
+the baseline Random Forest (1922 vs 1920
 validation MAE) — the gain required a model class that can exploit the signal:
 gradient boosting (1755).
 
@@ -55,32 +55,32 @@ gradient boosting (1755).
 
 | Forecaster | MAE (MWh/h) | Volume at risk | Per MWh scheduled | Signed cash (context) | Hours |
 |---|---:|---:|---:|---:|---:|
-| Naive: same hour last week (floor, not a company method) | 2,858 | EUR 3,519,235,120 | EUR 7.4831 | EUR 1,056,484,095 | 8759 |
-| Grid operators' published forecast (SMARD 411, company reference) | 2,132 | EUR 2,511,488,114 | EUR 5.3403 | EUR 776,582,843 | 8759 |
-| Repo model, calendar+history (baseline) | 2,274 | EUR 2,767,447,556 | EUR 5.8846 | EUR 925,556,930 | 8759 |
-| Repo model + day-ahead weather | 1,956 | EUR 2,384,836,652 | EUR 5.0710 | EUR 857,401,214 | 8759 |
-| Blend: repo weather model + SMARD (w* fit on validation) | 1,844 | EUR 2,239,437,783 | EUR 4.7618 | EUR 821,032,947 | 8759 |
-| ORACLE: weather model with perfect weather (upper bound, not deployable) | 1,961 | EUR 2,364,736,906 | EUR 5.0283 | EUR 818,868,177 | 8759 |
+| Naive: same hour last week (floor, not a company method) | 2,858 | EUR 3,010,445,972 | EUR 6.4010 | EUR 594,094,264 | 8759 |
+| Grid operators' published forecast (SMARD 411, company reference) | 2,132 | EUR 2,247,427,529 | EUR 4.7786 | EUR 605,371,765 | 8759 |
+| Repo model, calendar+history (baseline) | 2,279 | EUR 2,391,010,173 | EUR 5.0839 | EUR 587,117,975 | 8759 |
+| Repo model + day-ahead weather | 1,956 | EUR 2,136,274,307 | EUR 4.5423 | EUR 647,125,238 | 8759 |
+| Blend: repo weather model + SMARD (w* fit on validation) | 1,844 | EUR 2,006,248,919 | EUR 4.2658 | EUR 628,336,175 | 8759 |
+| ORACLE: weather model with perfect weather (upper bound, not deployable) | 1,961 | EUR 2,132,902,803 | EUR 4.5351 | EUR 630,550,091 | 8759 |
 
 **Comparator reading (claims sized to what the data shows):**
 - The **repo weather model** beats the grid operators' own published forecast on volume at risk per MWh scheduled:
-  EUR 5.0710 vs EUR 5.3403 (5.0% lower),
-  EUR 126,651,463 lower volume at risk over the test year
+  EUR 4.5423 vs EUR 4.7786 (4.9% lower),
+  EUR 111,153,222 lower volume at risk over the test year
   on a national-scale schedule.
 - The **blend** beats the grid operators' own published forecast on volume at risk per MWh scheduled:
-  EUR 4.7618 vs EUR 5.3403 (10.8% lower),
-  EUR 272,050,332 lower volume at risk over the test year
+  EUR 4.2658 vs EUR 4.7786 (10.7% lower),
+  EUR 241,178,610 lower volume at risk over the test year
   on a national-scale schedule.
-- The calendar+history model alone (EUR 5.8846) does NOT beat the
-  grid operators' forecast (EUR 5.3403) on this window: the free
-  weather forecast (EUR 5.0710) and above all the blend
-  (EUR 4.7618) are what turn the repo from parity-or-worse into a win.
-- Versus the naive floor: the blend saves EUR 1,279,797,337
+- The calendar+history model alone (EUR 5.0839) does NOT beat the
+  grid operators' forecast (EUR 4.7786) on this window: the free
+  weather forecast (EUR 4.5423) and above all the blend
+  (EUR 4.2658) are what turn the repo from parity-or-worse into a win.
+- Versus the naive floor: the blend saves EUR 1,004,197,053
   over the test year on one national-scale schedule (a real supplier's portfolio is
   a fraction — the per-MWh-scheduled figure is the transferable number).
 - On signed cash (context only) the ranking REVERSES: the grid operators' forecast
-  ranks ahead of every row including the blend (EUR 1.65
-  vs EUR 1.75/MWh scheduled) — it over-forecasts on
+  ranks ahead of every row including the blend (EUR 1.29
+  vs EUR 1.34/MWh scheduled) — it over-forecasts on
   average, which that measure favours; a balancing group pays the spread either way,
   which is exactly why volume at risk, not signed cash, is the ranking metric.
 - Scoring caveat (unchanged): SMARD's forecast is scored with the values SMARD
@@ -89,29 +89,29 @@ gradient boosting (1755).
 
 ## Scarcity week (most expensive ISO week in the test window)
 
-Week starting 2026-01-05: mean day-ahead price EUR 179.94/MWh.
+Week starting 2026-11-23: mean day-ahead price EUR 245.18/MWh.
 
 | Forecaster | Volume at risk that week |
 |---|---:|
-| Naive | EUR 326,833,780 |
-| Grid operators' published forecast | EUR 138,389,963 |
-| Repo model + weather | EUR 161,969,548 |
-| Blend | EUR 150,934,722 |
-| Oracle: perfect weather foresight (not deployable) | EUR 159,295,899 |
+| Naive | EUR 206,255,695 |
+| Grid operators' published forecast | EUR 145,443,510 |
+| Repo model + weather | EUR 168,653,791 |
+| Blend | EUR 157,733,379 |
+| Oracle: perfect weather foresight (not deployable) | EUR 167,429,100 |
 
-Reading: over the full year the blend is 10.8%
+Reading: over the full year the blend is 10.7%
 cheaper per MWh scheduled than the operator's own forecast; in the single most
-expensive week the operator still holds the edge (EUR 138,389,963 vs
-blend EUR 150,934,722). Even the oracle with perfect weather loses this
-week (EUR 159,295,899) — so better temperature input alone does not
+expensive week the operator still holds the edge (EUR 145,443,510 vs
+blend EUR 157,733,379). Even the oracle with perfect weather loses this
+week (EUR 167,429,100) — so better temperature input alone does not
 close the worst-week gap; we infer the operator's other information does.
 
 ## Oracle bound (labelled, not deployable)
 
 With perfect weather foresight (ERA5 at target hours) the model reaches MAE
-1,961 MWh/h and EUR 5.0283 per MWh scheduled on
+1,961 MWh/h and EUR 4.5351 per MWh scheduled on
 8759 covered test hours — indistinguishable from the deployable
-model (EUR 5.0710). The finding the oracle buys: with this feature
+model (EUR 4.5423). The finding the oracle buys: with this feature
 set, better weather INPUT buys essentially nothing further. The free day-ahead
 forecast already carries nearly all extractable temperature signal; better
 temperature input alone does not close the operator's worst-week edge — we
@@ -120,10 +120,10 @@ infer the gap lives in ensembles, regional detail, or human post-processing.
 ## Cost of being wrong — labelled assumption, not data
 
 Schedule errors settle at the imbalance price (reBAP) in reality. No tokenless public
-reBAP source was found (probed 2026-12-05: SMARD has no reBAP filter; energy-charts.info
+reBAP source was found (probed 2026-12-05: no documented SMARD filter; energy-charts.info
 publishes day-ahead only; netztransparenz.de requires a login). Illustration with a
 LABELLED ASSUMPTION of imbalance at 2x the day-ahead price: the blend's test-year
-volume at risk would be EUR 4,478,875,566 instead of EUR 2,239,437,783.
+volume at risk would be EUR 4,012,497,838 instead of EUR 2,006,248,919.
 A credentialed reBAP feed is what would make this a measured number.
 
 ## Cases considered and rejected
