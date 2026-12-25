@@ -59,8 +59,8 @@ The reasoning behind each choice is in [docs/method.md](docs/method.md), and the
 **Reproduce the results** (Python 3.11 or newer, no Docker, no API key; the data is in the repo, so this takes about a minute):
 
 ```bash
-git clone https://github.com/rav-hada/german-energy-forecast.git
-cd german-energy-forecast
+git clone https://github.com/rav-hada/energy-forecast.git
+cd energy-forecast
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
